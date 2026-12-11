@@ -1873,7 +1873,7 @@ function faceLive(url) {
   img.onload = () => {
     if (!live) {
       // first frame: open the scanner, build the particle face once, draw the mesh
-      live = { started: Date.now() };
+      live = { started: Date.now(), frames: 0 };
       if (state !== 'scanning') faceScan(true);
       photoShown = ++runId;
       $('scan').classList.remove('done');
@@ -1886,6 +1886,8 @@ function faceLive(url) {
       return;
     }
     $('scanImg').src = img.src;            // keep the picture live while you blink / turn
+    // the very first frame is often dark while the camera adjusts, so build the particle face again from a later one
+    if (++live.frames === 4 && setShapeFromPixels(facePixels(img))) setTimeout(drawMesh, 50);
   };
   img.src = String(url);
 }
@@ -1919,7 +1921,7 @@ function finishIntro() {
   shockFrom('camera');
   const h = new Date().getHours();
   const part = h < 5 ? 'Working late tonight' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-  say(`${part}. Nova is online and ready.`, 'hi', { nosave: true });
+  if (!live && state !== 'scanning') say(`${part}. Nova is online and ready.`, 'hi', { nosave: true });
   log('startup complete');
 }
 $('replayIntro').addEventListener('click', playIntro);
@@ -2212,7 +2214,7 @@ function facePixels(img) {
 }
 
 // particles land on bright pixels more often; brightness also pushes them forward, so the face has relief
-let meshPts = [];
+let meshPts = [], meshGen = 0;
 function setShapeFromPixels(px) {
   if (!gpu) return false;
   const N = 256 * 256, lum = new Float32Array(N), fg = new Float32Array(N);
@@ -2304,8 +2306,9 @@ function drawMesh() {
   pts.forEach((a, i) => pts.map((b, j) => [j, Math.hypot(a[0] - b[0], a[1] - b[1])]).filter(([j]) => j > i)
     .sort((p, q) => p[1] - q[1]).slice(0, 3).forEach(([j]) => links.push([i, j])));
   const t0 = performance.now();
-  const id = photoShown;
+  const id = photoShown, gen = ++meshGen;     // a newer mesh (live scan rebuild) stops this one
   const step = () => {
+    if (gen !== meshGen) return;
     if (id !== photoShown) { g.clearRect(0, 0, W, H); return; }
     const f = Math.min(1, (performance.now() - t0) / 1600);
     g.clearRect(0, 0, W, H);
@@ -2382,7 +2385,12 @@ window.nova = {
   listen: () => { clearDemo(); setState('listening', true); $('caption').textContent = 'Listening…'; },
   think: () => setState('thinking', true),
   idle: () => { if (!live) { clearShape(); setState('idle', true); } },
-  say: (text, icon) => say(String(text), icon || iconFor(String(text))),
+  say: (text, icon) => {
+    // during a live face scan the prompts ("blink", "turn your head right") go under the scanner,
+    // without leaving the scan state or breaking up the particle face
+    if (live) { addMsg('nova', String(text)); $('caption').textContent = String(text); return; }
+    say(String(text), icon || iconFor(String(text)));
+  },
   heard: text => addMsg('you', String(text)),
   run: text => runCommand(text),
   shape: name => name ? setShape(name) : clearShape(),
