@@ -37,8 +37,19 @@ class Camera:
                 self.cam = cv2.VideoCapture(self.index, cv2.CAP_DSHOW)
                 self.cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
                 self.cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-                for _ in range(5):          # first frames are dark while it adjusts
-                    self.cam.read()
+                # the first second or two is dark while auto exposure settles. 5 frames wasn't enough:
+                # the first face check after starting Nova failed on 11 Dec, every later one passed
+                last, start = None, time.time()
+                for n in range(90):
+                    ok, f = self.cam.read()
+                    if not ok:
+                        break
+                    level = float(f.mean())
+                    if n >= 10 and last is not None and abs(level - last) < 1.5 and level > 40:
+                        break
+                    if time.time() - start > 3:
+                        break
+                    last = level
             ok, frame = self.cam.read()
             return frame if ok else None
 
