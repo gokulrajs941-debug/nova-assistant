@@ -41,6 +41,13 @@ def beep(freq=880, sec=0.12):
 
 
 
+
+def risky_intent(intent):
+    """shut down, lock, empty bin, anything that asks first - never run on a guess"""
+    from assistant.actions import ACTIONS
+    a = ACTIONS.get(intent)
+    return intent in ("power", "lock", "empty_bin") or bool(a and getattr(a, "confirm", False))
+
 def looks_like_loop(text):
     """Whisper on noise sometimes writes one word over and over ("no, no, no, no...")"""
     words = re.findall(r"[a-z']+", text.lower())
@@ -156,12 +163,15 @@ class Nova:
         self.on_event("heard", text)
         self.on_event("state", "thinking")
 
-        if self.pending and time.time() - self.pending_at > 90:
+        if self.pending and time.time() - self.pending_at > 45:
             self.pending = None                # nobody answered - this is a new command, not a yes / no
         if self.pending:                      # last thing I said was "are you sure?"
             intent, old_text, slots = self.pending
             self.pending = None
             low = text.lower()
+            if not YES.search(low) and not NO.search(low):
+                self.log(f"      (not a yes or no - dropping the {intent} question, new command)")
+                return self.think(text)            # "clean temp files" after "are you sure?" is a new command
             if YES.search(low) and not NO.search(low):
                 if intent == "agent:open_then":    # "VS Code isn't open - shall I open it?" -> yes
                     reply, _ = self.agent.check(slots["intent"], old_text, slots["slots"], slots["reply"])
@@ -205,6 +215,15 @@ class Nova:
             return reply
 
         intent, conf = self.route(text)
+        if self.agent.wants_plan(text) and conf < 0.8 and self.brain is not None and not self.agent.can_plan():
+            reply = f"Plans need my brain, and it can't load right now: {self.brain.why}."
+            self.history.append((text, "plan?", reply))
+            return reply
+        # finder scores sit lower than the trained model's, so plugins get their own bar
+        if risky_intent(intent) and conf < (0.65 if intent.startswith("p:") else 0.6):    # "turn off the computer" is 0.66
+            # "get my pc ready for study" was power 0.51 with the brain off (11 Dec) - never guess on these
+            self.log(f"      ({intent} {conf:.2f} is too unsure for a risky task - treating it as unknown)")
+            intent, conf = "unknown", conf
         # a goal wins when the trained model isn't sure ("get my pc ready for study" was power 0.51)
         if (intent in ("unknown", "chat") or conf < 0.8) and self.brain is not None and self.agent.wants_plan(text):
             reply = self.agent.offer_plan(text)        # "get my pc ready for study" -> a plan, then a yes
@@ -428,7 +447,8 @@ class Nova:
         self.log(f"      whisper {self.asr.last_time:.2f} s")
         rest = self.strip(text)
         # one odd word that isn't a command ("nouveau", "Noro") is a mis-heard Nova too
-        lone_word = len(rest.split()) == 1 and self.nlu(rest)[0] == "unknown"
+        waiting = self.pending or self.agent.plan_waiting or self.asking     # a lone "Yes." IS the answer then (11 Dec)
+        lone_word = len(rest.split()) == 1 and self.nlu(rest)[0] == "unknown" and not waiting
         if not rest or ONLY_NOVA.match(text) or lone_word:
             # just "Nova" again (I said it twice, or paused) - keep listening once more.
             # (Whisper sometimes hallucinates "NOVA, NOVA, NOVA..." on noise, same thing)

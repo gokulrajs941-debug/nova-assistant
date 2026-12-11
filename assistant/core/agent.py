@@ -67,6 +67,18 @@ class Agent:
     def wants_plan(self, text):
         return bool(GOAL.search(text))
 
+    def can_plan(self):
+        """the brain is loaded, or there's room to load it"""
+        b = self.nova.brain
+        if b is None:
+            return False
+        if b.model is not None:
+            return True
+        ok, why = b.can_load()
+        if not ok:
+            b.why = why
+        return ok
+
     def make_plan(self, goal):
         """ask the brain for steps; keep only the ones that map to a real task"""
         brain = self.nova.brain

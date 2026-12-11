@@ -91,7 +91,7 @@ class Brain:
         if not torch.cuda.is_available():
             return False, "no GPU"
         free = torch.cuda.mem_get_info()[0] / 2**30
-        return free >= NEED_GB, f"{free:.1f} GB free"
+        return free >= NEED_GB, f"the graphics card only has {free:.1f} GB free - close other notebooks or games"
 
     def load(self):
         if self.model is not None:
