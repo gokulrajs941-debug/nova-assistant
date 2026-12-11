@@ -111,7 +111,7 @@ def youtube_watch_later(text):
 
 # ---- VLC ----
 VLC = {
-    "vlc_pause": (("space",), "Done.", ["pause vlc", "play vlc", "pause the movie", "resume the movie"]),
+    "vlc_pause": (("space",), "Done.", ["pause vlc", "play vlc", "pause the movie", "resume the movie", "play the movie"]),
     "vlc_fullscreen": (("f",), "Done.", ["vlc full screen", "full screen the movie"]),
     "vlc_forward": (("alt", "right"), "Skipped 10 seconds.", ["skip ahead in the movie", "forward the movie"]),
     "vlc_back": (("alt", "left"), "Back 10 seconds.", ["rewind the movie", "go back in the movie"]),

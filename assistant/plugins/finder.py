@@ -54,6 +54,13 @@ def clean(text):
     return re.sub(r"\s+", " ", STOP.sub(" ", text.lower())).strip(" .?!")
 
 
+
+# words that flip what a command means - found when "play the movie" went to vlc_stop (11 Dec)
+OPPOSITES = [("play", "stop"), ("play", "pause"), ("start", "stop"), ("resume", "pause"), ("open", "close"),
+             ("show", "hide"), ("on", "off"), ("mute", "unmute"), ("up", "down"), ("increase", "decrease"),
+             ("louder", "quieter"), ("next", "previous"), ("enable", "disable"), ("lock", "unlock"),
+             ("maximize", "minimize"), ("bigger", "smaller"), ("connect", "disconnect")]
+
 class Finder:
     def __init__(self, core_file=None):
         from sklearn.feature_extraction.text import TfidfVectorizer
@@ -71,6 +78,9 @@ class Finder:
         self.words = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit(texts)
         self.chars = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True).fit(texts)
         self.matrix = self.vec(texts)
+        # which sentences have each "opposite" word, so "play the movie" can't land on "stop the movie"
+        words = [set(re.findall(r"[a-z]+", t)) for t in texts]
+        self.has = {w: np.array([w in ws for ws in words]) for pair in OPPOSITES for w in pair}
 
     def core_sentences(self, path):
         from pathlib import Path
@@ -88,7 +98,14 @@ class Finder:
         return normalize(self._hstack([self.words.transform(texts) * 1.2, self.chars.transform(texts)]).tocsr())
 
     def scores(self, text):
-        return (self.matrix @ self.vec([clean(text)]).T).toarray().ravel()
+        s = (self.matrix @ self.vec([clean(text)]).T).toarray().ravel()
+        said = set(re.findall(r"[a-z]+", clean(text).lower()))
+        for a, b in OPPOSITES:
+            for mine, other in ((a, b), (b, a)):
+                if mine in said and other not in said:
+                    # a sentence that says the opposite word (and not mine) is a worse match: same words, other way round
+                    s = np.where(self.has[other] & ~self.has[mine], s * 0.5, s)
+        return s
 
     def top(self, text, n=5, plugins_only=True):
         """best score per task, highest first: [(name, score), ...]"""
