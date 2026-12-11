@@ -39,6 +39,9 @@ def self_test():
     nova = Nova(speak=False)
     for text in ["what time is it", "tell me a joke", "what's 12 times 7"]:
         nova.think(text)
+    from assistant import plugins
+    n, groups = plugins.count()
+    nova.log(f"selftest plugins: {n} tasks in {len(groups)} groups" + ("" if n >= 800 else "  <-- PLUGINS MISSING"))
     # the models that only load later (on "Nova" / face lock) - load them now, no camera or mic
     import numpy as np
     from assistant.audio.vad import VoiceDetector

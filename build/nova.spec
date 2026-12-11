@@ -53,6 +53,11 @@ hidden += collect_submodules("transformers.models.distilbert")
 hidden += collect_submodules("transformers.models.granite")
 hidden += ["transformers.integrations.bitsandbytes", "transformers.quantizers.quantizer_bnb_4bit"]
 hidden += collect_submodules("assistant")      # includes assistant.plugins.* (found with pkgutil at start)
+# collect_submodules only lists what imports cleanly in its helper process - on 11 Dec that dropped most plugins
+# (finder had 7,007 sentences instead of 16,548). So list every assistant .py file by hand as well.
+for py in glob.glob(os.path.join(ROOT, "assistant", "**", "*.py"), recursive=True):
+    rel = os.path.relpath(py, ROOT)[:-3].replace(os.sep, ".")
+    hidden.append(rel[:-9] if rel.endswith(".__init__") else rel)
 hidden += collect_submodules("sklearn.feature_extraction") + ["sklearn.preprocessing"]
 hidden += ["transformers.pipelines.automatic_speech_recognition"]
 
