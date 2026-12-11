@@ -51,7 +51,9 @@ class NovaWindow:
         self.nova = None
         self.factory = nova_factory
         self.from_ui = False
-        self.window = webview.create_window("Nova", str(PAGE), js_api=Api(self), width=1280, height=800,
+        # ?v=<file time>: WebView2 kept serving the old page from its cache after nova.html changed (11 Dec)
+        url = str(PAGE) + "?v=" + str(int(PAGE.stat().st_mtime))
+        self.window = webview.create_window("Nova", url, js_api=Api(self), width=1280, height=800,
                                             min_size=(800, 520), background_color="#000000", hidden=hidden)
         self.window.events.loaded += self.on_loaded
         self.sending_frame = False
