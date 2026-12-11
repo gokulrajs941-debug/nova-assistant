@@ -395,6 +395,7 @@ class Nova:
         from assistant.audio.vad import VoiceDetector
         audio, state, pending, feeder, cmd_start = [], "wake", None, None, 0
         quiet_until, n = 0, 0
+        misses, noisy = [], False
         new_feeder = lambda: VadFeeder(VoiceDetector(warmup=0, hangover=0.8, max_len=10))
         for x in chunks:
             audio.append(x)
@@ -408,12 +409,23 @@ class Nova:
                 continue
 
             if state == "wake":
+                if noisy and n - misses[-1] > 60 * SR:
+                    noisy = False
+                    self.wake.strict(False)
+                    self.log("      (room is quiet again - wake word back to normal)")
                 if self.wake.push(x) and pending is None:
                     pending = (n + self.checker.delay, n)
                 if pending and n >= pending[0]:
                     ok, heard = self.checker.check(np.concatenate(audio[-30:]))
                     if not ok:
                         self.log(f"[{n / SR:6.1f} s] (wake word fired, Whisper heard {heard[:30]!r} - ignored)")
+                        # TV / music in the room: 3 false fires inside 30 s -> stricter wake word until it's
+                        # been quiet (no false fire) for 60 s. Saves a Whisper run every 2 s (11 Dec log: ~40 in 7 min)
+                        misses = [t for t in misses if n - t < 30 * SR] + [n]
+                        if len(misses) >= 3 and not noisy:
+                            noisy = True
+                            self.wake.strict(True)
+                            self.log("      (noisy room - wake word stricter for now)")
                         self.learn.save_wake(np.concatenate(audio[-30:])[-int(2.5 * SR):], SR, heard)
                     if ok:
                         if realtime:

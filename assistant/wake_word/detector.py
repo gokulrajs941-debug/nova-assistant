@@ -46,6 +46,7 @@ class WakeWordDetector:
         self.std = np.array(self.cfg["std"], dtype=np.float32)[:, None]
         self.threshold = threshold if threshold is not None else self.cfg["threshold"]
         self.need = need
+        self.base = (self.threshold, need)      # strict() / relax() move away from this and back
         self.cooldown_blocks = int(cooldown_sec / hop_sec)
         self.buf = np.zeros(int(self.cfg["clip_sec"] * self.sr), dtype=np.float32)
         self.run = 0
@@ -56,7 +57,15 @@ class WakeWordDetector:
         m = librosa.feature.melspectrogram(y=x, sr=self.sr, n_fft=self.cfg["n_fft"],
                                            hop_length=self.cfg["hop"], n_mels=self.cfg["n_mels"])
         f = (np.log(m + 1e-6) - self.mean) / self.std
-        return float(self.model(f[None, ..., None].astype(np.float32), training=False)[0, 0])
+        out = self.model(f[None, ..., None].astype(np.float32), training=False)
+        return float(keras.ops.convert_to_numpy(out)[0, 0])     # convert_to_numpy detaches (no torch warning)
+
+    def strict(self, on=True):
+        """noisy room (TV, music): ask for a higher score held longer before firing. Whisper still checks after"""
+        t, need = self.base
+        # replay of 206 saved TV clips vs 212 of my real 'Nova' (11 Dec): 0.5 -> 0.8 cuts TV fires 206 -> 88
+        # and real ones only 194 -> 177. need+1 / need+2 cost far more real wakes for less.
+        self.threshold, self.need = (max(t, 0.8), need) if on else (t, need)
 
     def push(self, chunk):
         """feed ~100 ms of audio, returns True when it fires"""

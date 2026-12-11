@@ -181,11 +181,13 @@ class NovaWindow:
         self.from_ui = False
         self.users = Users()
         self.locked = not self.users.needs_setup()      # people set up -> log in first
+        self.closed = False
         # ?v=<file time>: WebView2 kept serving the old page from its cache after nova.html changed (11 Dec)
         url = str(PAGE) + "?v=" + str(int(PAGE.stat().st_mtime))
         self.window = webview.create_window("Nova", url, js_api=Api(self), width=1280, height=800,
                                             min_size=(800, 520), background_color="#000000", hidden=hidden)
         self.window.events.loaded += self.on_loaded
+        self.window.events.closing += lambda: setattr(self, "closed", True)
         self.sending_frame = False
         bridge.HOOK = self.js           # tasks like "ember theme" or "start focus" change the screen through this
         from assistant.face import guard
@@ -219,6 +221,8 @@ class NovaWindow:
             threading.Event().wait(2)
 
     def js(self, call, *args):
+        if self.closed:
+            return          # window is gone - pywebview would print a long "destination thread" error
         try:
             self.window.evaluate_js(f"window.nova && nova.{call}({', '.join(json.dumps(a) for a in args)})")
         except Exception:
