@@ -46,7 +46,7 @@ def city(text):
 @task("time_anywhere", "what time is it in kathmandu", "time in reykjavik", "current time in nairobi",
       "what's the time in honolulu right now", "local time in lagos", "what time is it in new york now",
       "what's the time in tokyo", "time in dubai right now", "what time is it in london at the moment",
-      "time in sydney", group="fill in")
+      "time in sydney", group="fill in", safe=True)
 def time_anywhere(text):
     c = city(text)
     if not c:
@@ -58,7 +58,7 @@ def time_anywhere(text):
 
 
 @task("time_difference", "what's the time difference with india", "how many hours ahead is tokyo",
-      "time difference between london and new york", group="fill in")
+      "time difference between london and new york", group="fill in", safe=True)
 def time_difference(text):
     low = text.lower()
     found = [c for c in NAMES if re.search(rf"\b{re.escape(c)}\b", low)]
@@ -105,7 +105,7 @@ def sun(lat, lon, day, rising):
 
 
 @task("sunrise_sunset", "what time is sunset", "when is sunrise tomorrow", "sunset in chennai", "when does the sun rise in london",
-      group="fill in")
+      group="fill in", safe=True)
 def sunrise_sunset(text):
     c = city(text)
     c = c if c in PLACES else "london"
@@ -118,7 +118,7 @@ def sunrise_sunset(text):
     return f"{'Sunrise' if rising else 'Sunset'} in {c.title()} is at {local.strftime('%I:%M %p').lstrip('0')}."
 
 
-@task("moon_phase", "what's the moon phase", "is it a full moon tonight", "moon tonight", group="fill in")
+@task("moon_phase", "what's the moon phase", "is it a full moon tonight", "moon tonight", group="fill in", safe=True)
 def moon_phase(text):
     age = ((datetime.now(timezone.utc) - datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)).total_seconds() / 86400) % 29.530589
     names = [(1.85, "a new moon"), (5.54, "a waxing crescent"), (9.23, "a first quarter"), (12.92, "a waxing gibbous"),

@@ -17,7 +17,7 @@ def quick_virus_scan(text):
     return "Quick scan started. Windows Security will tell you if it finds anything."
 
 
-@task("disk_health", "check my disk health", "is my ssd healthy", "drive health", group="system care")
+@task("disk_health", "check my disk health", "is my ssd healthy", "drive health", group="system care", safe=True)
 def disk_health(text):
     out = powershell("Get-PhysicalDisk | ForEach-Object { $_.FriendlyName + ': ' + $_.HealthStatus }")
     return (out.replace("\n", ", ") + ".") if out else "I couldn't read the drives."
@@ -111,7 +111,7 @@ def energy_report(text):
     return "Here's what's been using the battery."
 
 
-@task("startup_list", "what starts with windows", "list my startup apps", group="system care")
+@task("startup_list", "what starts with windows", "list my startup apps", group="system care", safe=True)
 def startup_list(text):
     out = powershell("Get-CimInstance Win32_StartupCommand | Select -Expand Name")
     names = [l for l in out.splitlines() if l.strip()]

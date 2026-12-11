@@ -4,6 +4,8 @@ import math
 import re
 from datetime import date, datetime
 
+SAFE = True       # every task here only reads or works something out - the checker runs them all
+
 from .base import task, numbers, nice
 
 # unit -> (kind, how many base units). base: metre, kilogram, litre, m/s, square metre, byte, second

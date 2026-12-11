@@ -78,4 +78,4 @@ def make(cmd, name):
 
 for key, (cmd, name, says) in TOOLS.items():
     add(key, make(cmd, name), [f"open {s}" for s in says] + [f"show {says[0]}", f"launch {says[0]}"] + says[:1],
-        "windows tools")
+        "windows tools", does=("run",) + tuple(cmd))

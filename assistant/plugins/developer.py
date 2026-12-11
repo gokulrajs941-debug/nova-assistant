@@ -24,7 +24,7 @@ def open_nova_project(text):
     return "Opening the Nova project."
 
 
-@task("git_status", "git status", "what have i changed in the code", "any uncommitted changes", group="developer")
+@task("git_status", "git status", "what have i changed in the code", "any uncommitted changes", group="developer", safe=True)
 def git_status(text):
     out = run_cmd(["git", "-C", str(PROJECT), "status", "--short"])
     if not out:
@@ -33,13 +33,13 @@ def git_status(text):
     return f"{len(names)} changed files, like {', '.join(names[:3])}."
 
 
-@task("git_log", "what did i commit today", "last commit", "show my recent commits", group="developer")
+@task("git_log", "what did i commit today", "last commit", "show my recent commits", group="developer", safe=True)
 def git_log(text):
     out = run_cmd(["git", "-C", str(PROJECT), "log", "-3", "--pretty=%s (%cr)"])
     return ("Last commits: " + "; ".join(out.splitlines())) if out else "No commits yet."
 
 
-@task("pip_list_count", "how many python packages do i have", "pip list", group="developer")
+@task("pip_list_count", "how many python packages do i have", "pip list", group="developer", safe=True)
 def pip_list_count(text):
     out = run_cmd(["python", "-m", "pip", "list", "--format=json"], timeout=60)
     try:
@@ -49,7 +49,7 @@ def pip_list_count(text):
 
 
 @task("package_version", "what version of torch do i have", "which numpy version", "is transformers installed",
-      group="developer")
+      group="developer", safe=True)
 def package_version(text):
     from importlib.metadata import version, PackageNotFoundError
     name = after(text, "version of", "which", "is").split()[0] if after(text, "version of", "which", "is") else ""
@@ -60,7 +60,7 @@ def package_version(text):
         return f"{name} isn't installed."
 
 
-@task("cuda_check", "is cuda working", "can python see my gpu", "is the gpu available for torch", group="developer")
+@task("cuda_check", "is cuda working", "can python see my gpu", "is the gpu available for torch", group="developer", safe=True)
 def cuda_check(text):
     import torch
     if not torch.cuda.is_available():
@@ -68,7 +68,7 @@ def cuda_check(text):
     return f"Yes, {torch.cuda.get_device_name(0)}, torch {torch.__version__}."
 
 
-@task("port_check", "is port 8000 free", "what's running on port 3000", "check port 5000", group="developer")
+@task("port_check", "is port 8000 free", "what's running on port 3000", "check port 5000", group="developer", safe=True)
 def port_check(text):
     n = [int(x) for x in numbers(text) if 0 < x < 65536]
     if not n:
@@ -88,7 +88,7 @@ def open_localhost(text):
     return f"Opening localhost {n[0] if n else 8000}."
 
 
-@task("ping_host", "ping google", "ping github.com", "is github down", group="developer")
+@task("ping_host", "ping google", "ping github.com", "is github down", group="developer", safe=True)
 def ping_host(text):
     host = after(text, "ping", "is").split()[0] if after(text, "ping", "is") else "google.com"
     host = host if "." in host else host + ".com"
@@ -97,7 +97,7 @@ def ping_host(text):
     return f"{host} answered in {m.group(1)} milliseconds." if m else f"{host} isn't answering."
 
 
-@task("dns_lookup", "look up the ip of google.com", "dns lookup github.com", group="developer")
+@task("dns_lookup", "look up the ip of google.com", "dns lookup github.com", group="developer", safe=True)
 def dns_lookup(text):
     host = next((w for w in text.split() if "." in w), "")
     if not host:
@@ -126,13 +126,13 @@ def open_wsl(text):
     return "Opening WSL."
 
 
-@task("docker_ps", "docker ps", "which containers are running", group="developer")
+@task("docker_ps", "docker ps", "which containers are running", group="developer", safe=True)
 def docker_ps(text):
     out = run_cmd(["docker", "ps", "--format", "{{.Names}}"])
     return f"Running: {', '.join(out.splitlines())}." if out else "No containers running, or Docker isn't on."
 
 
-@task("count_code_lines", "how many lines of code in nova", "count my lines of code", group="developer")
+@task("count_code_lines", "how many lines of code in nova", "count my lines of code", group="developer", safe=True)
 def count_code_lines(text):
     n = sum(len(f.read_text(encoding="utf-8", errors="ignore").splitlines()) for f in (PROJECT / "assistant").rglob("*.py"))
     return f"Nova's package is {n:,} lines of Python."

@@ -107,4 +107,4 @@ for page, (name, others) in PAGES.items():
     low = name.lower()
     says = [f"open {low} settings", f"{low} settings", f"show me {low} settings", f"go to {low} settings"]
     says += [f"open {o}" for o in others] + [f"{o} settings" for o in others[:2]]
-    add(page.replace("-", "_") + "_settings", make(page, name), says, "pc settings")
+    add(page.replace("-", "_") + "_settings", make(page, name), says, "pc settings", does=("open", f"ms-settings:{page}"))

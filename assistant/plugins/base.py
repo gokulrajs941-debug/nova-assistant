@@ -16,20 +16,24 @@ class Task:
     group: str = "misc"
     confirm: bool = False
     question: str = ""
+    does: tuple = ()        # what it actually does, e.g. ("keys", "vscode", "ctrl+`") - the checker uses it
+    safe: bool = False      # only reads / works something out, so the checker may really run it
 
 
-def task(name, *says, group="misc", confirm=False, question=""):
+def task(name, *says, group="misc", confirm=False, question="", does=None, safe=None):
     def wrap(fn):
         if name in TASKS:
             raise ValueError(f"two plugin tasks called {name}")
-        TASKS[name] = Task(name, fn, list(says), group, confirm, question)
+        is_safe = fn.__globals__.get("SAFE", False) if safe is None else safe     # a pack can say SAFE = True
+        TASKS[name] = Task(name, fn, list(says), group, confirm, question,
+                           tuple(does) if does else ("code", fn.__module__, fn.__qualname__), is_safe)
         return fn
     return wrap
 
 
-def add(name, fn, says, group, confirm=False, question=""):
+def add(name, fn, says, group, confirm=False, question="", does=None, safe=False):
     """same as @task but for tasks made in a loop (settings pages, folders...)"""
-    task(name, *says, group=group, confirm=confirm, question=question)(fn)
+    task(name, *says, group=group, confirm=confirm, question=question, does=does, safe=safe)(fn)
 
 
 def run(name, text, confirmed=False):

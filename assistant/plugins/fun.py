@@ -3,6 +3,8 @@ import random
 import string
 from datetime import date
 
+SAFE = True       # every task here only reads or works something out - the checker runs them all
+
 from .base import task, numbers, after, set_clipboard
 
 JOKES = [
@@ -116,7 +118,7 @@ def compliment(text):
                           "You're the reason this PC has a personality."])
 
 
-@task("password_maker", "make me a password", "generate a strong password", "random password", group="fun")
+@task("password_maker", "make me a password", "generate a strong password", "random password", group="fun", safe=False)
 def password_maker(text):
     n = numbers(text)
     k = int(n[0]) if n and 8 <= n[0] <= 64 else 16

@@ -74,4 +74,4 @@ for site, (url, names) in SITES.items():
     thing = EXAMPLE.get(site, "python")
     says = [f"search {site} for {thing}", f"look up {thing} on {site}", f"find {thing} on {site}", f"{site} search {thing}"]
     says += [f"search {names[0]} for something"] if names[0] != site else []
-    add("search_" + site.replace(" ", "_").replace(".", ""), make(site, url, names), says, "web search")
+    add("search_" + site.replace(" ", "_").replace(".", ""), make(site, url, names), says, "web search", does=("search", url))

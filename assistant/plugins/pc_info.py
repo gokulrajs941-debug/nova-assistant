@@ -6,6 +6,8 @@ import time
 
 import psutil
 
+SAFE = True       # every task here only reads or works something out - the checker runs them all
+
 from .base import task, run_cmd, nice
 
 

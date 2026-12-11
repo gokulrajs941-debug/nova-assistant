@@ -92,4 +92,4 @@ def make(keys, reply):
 
 for name, (keys, reply, says) in KEYS.items():
     group = "shortcuts" if name not in ("stop_media", "previous_track", "mute_sound") else "media"
-    add(name, make(keys, reply), says, group)
+    add(name, make(keys, reply), says, group, does=("keys", "any", "+".join(keys)))

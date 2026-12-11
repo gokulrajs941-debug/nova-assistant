@@ -29,7 +29,7 @@ def make_spotify(keys, reply):
 
 
 for name, (keys, reply, says) in SPOTIFY.items():
-    add(name, make_spotify(keys, reply), says, "media")
+    add(name, make_spotify(keys, reply), says, "media", does=("keys", "spotify", "+".join(keys)))
 
 
 @task("spotify_liked_songs", "play my liked songs", "open my liked songs on spotify", "my favourite songs", group="media")
@@ -88,7 +88,7 @@ def make_youtube(keys, reply):
 
 
 for name, (keys, reply, says) in YOUTUBE.items():
-    add(name, make_youtube(keys, reply), says, "media")
+    add(name, make_youtube(keys, reply), says, "media", does=("keys", "youtube", "+".join(keys)))
 
 
 @task("youtube_trending", "what's trending on youtube", "open youtube trending", group="media")
@@ -135,7 +135,7 @@ def make_vlc(keys, reply):
 
 
 for name, (keys, reply, says) in VLC.items():
-    add(name, make_vlc(keys, reply), says, "media")
+    add(name, make_vlc(keys, reply), says, "media", does=("keys", "vlc", "+".join(keys)))
 
 
 # ---- microphone ----
@@ -160,7 +160,7 @@ def mic_mute(text):
     return "Mic on." if on else "Mic muted. Type 'unmute my microphone' in my window to turn it back on."
 
 
-@task("mic_level", "how loud is my microphone", "microphone level", "is my mic muted", group="media")
+@task("mic_level", "how loud is my microphone", "microphone level", "is my mic muted", group="media", safe=True)
 def mic_level(text):
     m = mic()
     if m is None:

@@ -63,7 +63,7 @@ def make_slide(keys, reply):
 
 
 for name, (keys, reply, says) in SLIDES.items():
-    add(name, make_slide(keys, reply), says, "office")
+    add(name, make_slide(keys, reply), says, "office", does=("keys", "powerpoint", "+".join(keys)))
 
 WORD_KEYS = {
     "insert_date": (("alt", "shift", "d"), "Date inserted.", ["insert today's date", "put the date in the document"]),
@@ -84,4 +84,4 @@ def make_word(keys, reply):
 
 
 for name, (keys, reply, says) in WORD_KEYS.items():
-    add(name, make_word(keys, reply), says, "office")
+    add(name, make_word(keys, reply), says, "office", does=("keys", "office", "+".join(keys)))

@@ -93,7 +93,7 @@ def big_files(text):
     return "Biggest: " + "; ".join(f"{f.name}, {size(s)}" for s, f in found) + "."
 
 
-@task("files_today", "what files did i change today", "files from today", "what did i download today", group="files")
+@task("files_today", "what files did i change today", "files from today", "what did i download today", group="files", safe=True)
 def files_today(text):
     folder = place(text, "downloads") if any(k in text.lower() for k in PLACES) else PLACES["downloads"]
     since = time.time() - 86400
@@ -104,13 +104,13 @@ def files_today(text):
 
 
 @task("folder_size", "how big is my documents folder", "size of my desktop folder", "how much space does pictures take",
-      group="files")
+      group="files", safe=True)
 def folder_size(text):
     folder = place(text, "documents")
     return f"{folder.name} is {size(sum(f.stat().st_size for f in files(folder, deep=True)))}."
 
 
-@task("count_files", "how many files in downloads", "count the files on my desktop", group="files")
+@task("count_files", "how many files in downloads", "count the files on my desktop", group="files", safe=True)
 def count_files(text):
     folder = place(text)
     return f"{sum(1 for _ in files(folder))} files in {folder.name}."
