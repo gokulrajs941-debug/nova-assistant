@@ -1,0 +1,1980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova hologram brain</title>
+<meta name="claude:search" content="The Nova voice assistant screen: a living core of about 150,000 simulated glowing particles over a glass floor, with chat, typed commands, timers, notes, spoken replies, task and settings drawers. Type or press Say Nova and the particles react, change colour by state and fly into task icons. Like a sci-fi AI assistant or Jarvis style desktop app.">
+<!-- everything local so Nova works offline: three.js 0.160 + the Oxanium font are in lib/ -->
+<style>
+@font-face { font-family: 'Oxanium'; font-weight: 400; src: url(lib/fonts/oxanium-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Oxanium'; font-weight: 600; src: url(lib/fonts/oxanium-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Oxanium'; font-weight: 700; src: url(lib/fonts/oxanium-latin-700-normal.woff2) format('woff2'); }
+</style>
+<style>
+/*
+VOICE: a calm, capable desktop assistant; sci-fi but usable every day
+IDEA: the assistant's living core in the middle, the tools of a real app around it
+PICTURE: ~150k simulated particles rippling like sound over a glass floor, flying into task icons
+COLOUR and TYPE: black ground, cyan to violet to pink to orange gradient per state, Oxanium
+LAYOUT: top bar with clock, chat on the left, system on the right, command bar at the bottom, drawers for tasks and settings
+*/
+:root{color-scheme:dark;--c:#3fd6ff;--ink:#d6f1ff;--dim:#7c98ab;--line:rgba(120,210,255,.2);--panel:rgba(4,14,26,.58)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#010205;color:var(--ink);font:15px/1.45 Oxanium,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+.hud{position:fixed;inset:0;pointer-events:none}
+.hud>*{pointer-events:auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px)}
+button,input,select{font:600 14px Oxanium,sans-serif;color:#e4f7ff}
+button{background:rgba(12,40,62,.55);border:1px solid var(--line);padding:0 16px;height:44px;border-radius:8px;cursor:pointer;transition:border-color .3s,background .3s,box-shadow .3s}
+button:hover{border-color:var(--c)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+button.on{border-color:var(--c);background:rgba(63,214,255,.15)}
+
+.topbar{position:absolute;left:20px;right:20px;top:16px;display:flex;align-items:center;gap:14px;pointer-events:none}
+.topbar>*{pointer-events:auto}
+.brand h1{margin:0;font-size:32px;line-height:1.05;font-weight:700;color:#f0fbff;text-shadow:0 0 18px var(--c)}
+.state{font-size:15px;color:var(--c);transition:color .6s}
+.state small{display:block;color:var(--dim);font-size:13px}
+.spacer{flex:1}
+.clock{text-align:right;line-height:1.15}
+#clock{font-size:26px;font-weight:600;color:#f0fbff;font-variant-numeric:tabular-nums}
+#date{font-size:13px;color:var(--dim)}
+#timerPill{display:none;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--c);color:#f0fbff;font-variant-numeric:tabular-nums;background:rgba(63,214,255,.1)}
+#timerPill.show{display:inline-flex}
+#timerPill button{height:28px;padding:0 10px;font-size:13px}
+.iconbtn{width:44px;padding:0;display:grid;place-items:center}
+.iconbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2}
+
+.side{position:absolute;top:104px;bottom:210px;width:300px;display:flex;flex-direction:column;padding:14px}
+.left{left:20px}.right{right:20px}
+.side h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
+#chat{list-style:none;margin:0;padding:0 4px 0 0;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
+#chat li{max-width:88%;padding:8px 11px;border-radius:10px;background:rgba(255,255,255,.05);animation:in .3s ease}
+#chat li.you{align-self:flex-end;background:rgba(63,214,255,.13)}
+#chat li em{display:block;font-style:normal;font-size:12px;color:var(--dim);margin-bottom:2px}
+#chat li p{margin:0}
+#chat li small{display:block;margin-top:4px;font-size:12px;color:var(--dim)}
+#chat .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+#chat .acts button{height:34px;font-size:13px;padding:0 12px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13px}
+.row b{color:#f0fbff;font-weight:600;font-variant-numeric:tabular-nums}
+.meter{height:3px;background:var(--line);border-radius:2px;margin-bottom:4px}
+.meter span{display:block;height:100%;background:var(--c);box-shadow:0 0 8px var(--c);transition:width .3s,background .6s}
+.sample{font-size:12px;color:var(--dim);margin:4px 0 12px}
+#log{list-style:none;margin:0;padding:0;flex:1;overflow:hidden;font-size:13px}
+#log li{padding:4px 0;border-bottom:1px solid var(--line);color:#bfe3f4;animation:in .3s ease}
+#log li em{font-style:normal;color:var(--dim);margin-right:6px}
+
+.bottom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));text-align:center}
+#caption{min-height:24px;font-size:17px;color:#f0fbff;text-shadow:0 0 10px var(--c);margin-bottom:6px}
+#wave{width:100%;height:48px;display:block}
+.cmd{display:flex;gap:8px;margin-top:8px;padding:6px;border-radius:30px}
+.cmd input{flex:1;height:44px;border:0;background:transparent;padding:0 14px;font-size:16px;font-weight:400;outline:none}
+.cmd input::placeholder{color:var(--dim)}
+.cmd button{border-radius:22px}
+#nova{background:var(--c);color:#02121c;border-color:transparent;box-shadow:0 0 20px var(--c);display:inline-flex;align-items:center;gap:8px}
+#nova svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2}
+.hint{margin-top:6px;font-size:12px;color:var(--dim)}
+
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(360px,100%);padding:20px;overflow-y:auto;transform:translateX(105%);transition:transform .35s ease;z-index:4;border-radius:12px 0 0 12px}
+.drawer.open{transform:none}
+.drawer header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.drawer h3{margin:0;font-size:20px;color:#f0fbff}
+.drawer h4{margin:18px 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{height:38px;font-size:13px;font-weight:400;padding:0 12px;border-radius:19px}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.setting input[type=range]{width:150px;accent-color:var(--c)}
+.setting input[type=checkbox]{width:22px;height:22px;accent-color:var(--c)}
+.drawer p{font-size:13px;color:var(--dim);margin:6px 0}
+.drawer code{font-size:12px;color:#bfe3f4}
+
+#toasts{position:fixed;top:84px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:6;pointer-events:none}
+.toast{padding:10px 16px;border-radius:10px;font-size:14px;animation:in .3s ease}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:7}
+#scan{position:fixed;left:50%;top:50%;width:min(46vmin,360px);aspect-ratio:1;transform:translate(-50%,-55%);pointer-events:none;opacity:0;transition:opacity .4s;z-index:2}
+#scan.show{opacity:1}
+#scan i{position:absolute;width:20%;height:20%;border:3px solid var(--c);filter:drop-shadow(0 0 6px var(--c))}
+#scan i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}
+#scan i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
+#scan i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}
+#scan i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
+#scan b{position:absolute;left:4%;right:4%;height:2px;background:var(--c);box-shadow:0 0 14px var(--c);animation:sweep 1.6s ease-in-out infinite alternate}
+@keyframes sweep{from{top:6%}to{top:94%}}
+#flash.go{animation:flash .5s ease-out}
+@keyframes flash{from{opacity:.75}to{opacity:0}}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#010205;color:var(--c);font-size:16px;z-index:8;transition:opacity .8s}
+#loading.done{opacity:0;pointer-events:none}
+@media(max-width:980px){.side{width:250px}}
+@media(max-width:820px){.side{display:none}.brand h1{font-size:26px}#clock{font-size:20px}}
+@media(max-width:600px){.topbar{top:12px;left:14px;right:14px}.clock{display:none}#nova span{display:none}#wave{height:36px}.hint{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="loading">Starting Nova…</div>
+<canvas id="stage"></canvas>
+<div id="flash"></div>
+<div id="scan" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+<div id="toasts"></div>
+
+<div class="hud">
+  <div class="topbar">
+    <div class="brand">
+      <h1>Nova</h1>
+      <div class="state"><span id="stateName">Idle</span><small id="stateHint">Breathing slowly, waiting for "Nova".</small></div>
+    </div>
+    <div class="spacer"></div>
+    <div id="timerPill" class="panel"><span id="timerText">0:00</span><button id="timerStop">Stop</button></div>
+    <div class="clock"><div id="clock">--:--</div><div id="date"></div></div>
+    <button class="iconbtn panel" id="tasksBtn" aria-label="Tasks" title="Tasks"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <button class="iconbtn panel" id="settingsBtn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button>
+  </div>
+
+  <section class="side left panel" aria-label="Conversation">
+    <h2>Conversation</h2>
+    <ul id="chat"></ul>
+  </section>
+
+  <section class="side right panel" aria-label="System">
+    <h2>System</h2>
+    <div id="stats"></div>
+    <div class="sample">CPU and memory are sample values in this preview.</div>
+    <h2>Activity</h2>
+    <ul id="log"></ul>
+  </section>
+
+  <div class="bottom">
+    <div id="caption"></div>
+    <canvas id="wave"></canvas>
+    <form class="cmd panel" id="cmdForm" autocomplete="off">
+      <input id="cmd" type="text" placeholder='Type a command, like "set a timer for 1 minute"' aria-label="Command">
+      <button type="submit">Send</button>
+      <button type="button" id="nova"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Say "Nova"</span></button>
+    </form>
+    <div class="hint">Press / to type, Space for "Nova", drag to rotate, hover or tap the particles.</div>
+  </div>
+</div>
+
+<aside class="drawer panel" id="tasks" aria-label="Tasks">
+  <header><h3>What Nova can do</h3><button id="tasksClose">Close</button></header>
+  <p>Tap one to try it, or type your own.</p>
+  <div id="taskList"></div>
+</aside>
+
+<aside class="drawer panel" id="settings" aria-label="Settings">
+  <header><h3>Settings</h3><button id="settingsClose">Close</button></header>
+  <h4>Voice</h4>
+  <label class="setting">Spoken replies <input type="checkbox" id="voiceOn"></label>
+  <h4>Power</h4>
+  <label class="setting">Save power when idle <input type="checkbox" id="ecoOn"></label>
+  <p>After 1 minute with nothing happening, Nova drops to 15 frames a second at lower resolution. It wakes instantly when you speak, type or move the mouse.</p>
+  <h4>Display</h4>
+  <label class="setting">Brightness <input id="bright" type="range" min="40" max="150" value="100"></label>
+  <div class="setting">Quality <button id="quality">Quality: high</button></div>
+  <div class="setting">Core form <button id="form">Form: sphere</button></div>
+  <div class="setting">Particle icons <button id="shape">Shapes</button></div>
+  <div class="setting">Music reaction <button id="music">Play your audio</button></div>
+  <h4>Test the states</h4>
+  <div class="chips">
+    <button data-s="idle" class="on">Idle</button>
+    <button data-s="listening">Listening</button>
+    <button data-s="thinking">Thinking</button>
+    <button data-s="speaking">Speaking</button>
+    <button data-s="scanning">Face scan</button>
+    <button id="faceTest">Test face unlock</button>
+  </div>
+  <h4>Data</h4>
+  <div class="chips"><button id="clearChat">Clear chat</button><button id="clearNotes">Forget my notes</button></div>
+  <h4>About this preview</h4>
+  <p>This is the Nova screen running in a browser. Typed commands, timers, notes and spoken replies really work here. Opening apps, locking the PC and voice input need the desktop app, which talks to this screen through <code>window.nova</code> and <code>pywebview.api.handle_command</code>.</p>
+</aside>
+
+<script type="importmap">
+{"imports":{
+  "three":"./lib/three/build/three.module.js",
+  "three/addons/":"./lib/three/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { AfterimagePass } from 'three/addons/postprocessing/AfterimagePass.js';
+import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---------- small seeded perlin noise, enough to carve the folds ----------
+let seed = 20261209;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const perm = new Uint8Array(512);
+{
+  const p = [...Array(256).keys()];
+  for (let i = 255; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+  for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+}
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10);
+const mix = (a, b, t) => a + (b - a) * t;
+const grad = (h, x, y, z) => {
+  h &= 15;
+  const u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+  return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+};
+function noise(x, y, z) {
+  const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+  x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+  const u = fade(x), v = fade(y), w = fade(z);
+  const A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z;
+  const B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
+  return mix(
+    mix(mix(grad(perm[AA], x, y, z), grad(perm[BA], x - 1, y, z), u),
+        mix(grad(perm[AB], x, y - 1, z), grad(perm[BB], x - 1, y - 1, z), u), v),
+    mix(mix(grad(perm[AA + 1], x, y, z - 1), grad(perm[BA + 1], x - 1, y, z - 1), u),
+        mix(grad(perm[AB + 1], x, y - 1, z - 1), grad(perm[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+}
+const smooth = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+
+// ---------- brain shape ----------
+// takes a point inside/on the unit sphere and bends it into one hemisphere.
+// side = 1 for right, -1 for left. front of the brain is +z.
+const CEREBRUM_Y = 0.15;
+function hemiShape(nx, ny, nz, side) {
+  let x = nx * 0.5, y = ny * 0.64, z = nz * 0.9;
+  const front = Math.max(nz, 0);
+  x *= 1 - 0.16 * front;            // frontal lobe is narrower
+  y *= 1 - 0.12 * front;            // and a bit lower
+  y += 0.05 * Math.max(-nz, 0) * (ny > 0 ? 1 : 0.3);  // parietal/occipital sits higher
+  if (y < -0.17) y = -0.17 + (y + 0.17) * 0.5;        // flat-ish underside
+  if (x < -0.12) x = -0.12 + (x + 0.12) * 0.22;       // flat medial wall
+  // temporal lobe hangs down on the outer side, front half
+  const temporal = smooth(-0.1, 0.35, nx) * smooth(-0.45, 0.05, nz) * smooth(0.75, 0.2, nz) * smooth(0.1, -0.45, ny);
+  y -= 0.09 * temporal;
+  return [side * (x + 0.235), y + CEREBRUM_Y, z];
+}
+
+function cortexFold(px, py, pz) {
+  // domain warp first so the gyri wander like real ones
+  const wx = px + 0.32 * noise(px * 1.6 + 3.1, py * 1.6, pz * 1.6);
+  const wy = py + 0.32 * noise(px * 1.6, py * 1.6 + 7.7, pz * 1.6);
+  const wz = pz + 0.32 * noise(px * 1.6, py * 1.6, pz * 1.6 + 1.3);
+  const f = noise(wx * 4.6, wy * 4.6, wz * 4.6) + 0.35 * noise(wx * 9.5, wy * 9.5, wz * 9.5);
+  return 1 - smooth(0, 0.2, Math.abs(f));   // 1 inside a sulcus, 0 on a gyrus crest
+}
+
+function buildHemisphere(side, detail) {
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, detail));
+  const pos = geo.attributes.position;
+  const fold = new Float32Array(pos.count);
+  const v = new THREE.Vector3(), out = new THREE.Vector3(), c = new THREE.Vector3(side * 0.24, CEREBRUM_Y, 0);
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const [x, y, z] = hemiShape(v.x * side, v.y, v.z, side);   // mirror so medial wall faces the middle
+    out.set(x, y, z);
+    let f = cortexFold(x, y, z);
+    // sylvian fissure: the big groove that splits off the temporal lobe
+    const lateral = smooth(0.35, 0.6, Math.abs(x));
+    const line = 0.02 + (0.4 - z) * 0.3;
+    const syl = Math.exp(-(((y - line) / 0.03) ** 2)) * lateral * smooth(-0.35, -0.1, z) * smooth(0.5, 0.3, z);
+    f = Math.max(f, syl);
+    // fewer folds on the flat medial wall, it reads cleaner through the fissure
+    const medial = smooth(0.08, 0.02, Math.abs(x));
+    f *= 1 - 0.6 * medial;
+    const n = out.clone().sub(c).normalize();
+    out.addScaledVector(n, -0.045 * f * f - 0.05 * syl);
+    pos.setXYZ(i, out.x, out.y, out.z);
+    fold[i] = f;
+  }
+  geo.setAttribute('fold', new THREE.BufferAttribute(fold, 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildCerebellum() {
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 48));
+  const pos = geo.attributes.position;
+  const fold = new Float32Array(pos.count);
+  const v = new THREE.Vector3();
+  const cy = -0.3, cz = -0.52;
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    let x = v.x * 0.56, y = v.y * 0.25, z = v.z * 0.33;
+    y -= 0.05 * Math.exp(-(x * x) / 0.01) * (v.y > 0 ? 1 : 0);   // vermis notch in the middle
+    if (z > 0.12) z = 0.12 + (z - 0.12) * 0.4;                    // tucked under the occipital lobe
+    // folia: thin, nearly horizontal leaves
+    const a = Math.atan2(y, -z);
+    const f = Math.sin(a * 22 + 1.4 * noise(x * 5, y * 5, z * 5) + x * 2);
+    const groove = 1 - smooth(0, 0.35, Math.abs(f));
+    const r = Math.hypot(x, y, z) || 1;
+    const k = 1 - (0.022 * groove) / r;
+    pos.setXYZ(i, x * k, y * k + cy, z * k + cz);
+    fold[i] = groove * 0.8;
+  }
+  geo.setAttribute('fold', new THREE.BufferAttribute(fold, 1));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildStem() {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.05, -0.1), new THREE.Vector3(0, -0.4, -0.18),
+    new THREE.Vector3(0, -0.78, -0.28), new THREE.Vector3(0, -1.08, -0.34)]);
+  const tube = new THREE.TubeGeometry(curve, 60, 0.1, 28, false);
+  const pons = new THREE.SphereGeometry(1, 40, 30);
+  pons.scale(0.17, 0.15, 0.14); pons.translate(0, -0.4, -0.12);
+  const geos = [tube, pons].map(g => {
+    g.setAttribute('fold', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+    return g;
+  });
+  return geos;
+}
+
+// ---------- renderer / scene ----------
+const canvas = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.75;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#010205');
+const camera = new THREE.PerspectiveCamera(36, 1, 0.05, 50);
+camera.position.set(0, 0.15, 4.4);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 2.4;
+controls.maxDistance = 8;
+controls.maxPolarAngle = Math.PI * 0.6;   // don't let the camera dive under the glass floor
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.45, 0.5, 0.12);
+// faint motion trails, the thing that makes fast particles feel real
+const trails = new AfterimagePass(calm ? 0 : 0.72);
+composer.addPass(trails);
+composer.addPass(bloom);
+const fx = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAberr: { value: 0.01 }, uFlare: { value: 1 },
+              uLight: { value: new THREE.Vector2(0.5, 0.5) }, uRays: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime, uAberr, uFlare, uRays; uniform vec2 uLight; varying vec2 vUv;
+    float h(float n){ return fract(sin(n) * 43758.5453); }
+    void main(){
+      vec2 d = vUv - 0.5; float r = dot(d, d);
+      vec3 c;
+      c.r = texture2D(tDiffuse, vUv + d * uAberr * r * 4.0).r;
+      c.g = texture2D(tDiffuse, vUv).g;
+      c.b = texture2D(tDiffuse, vUv - d * uAberr * r * 4.0).b;
+      // anamorphic lens streak: bright bits bleed sideways like a cinema lens
+      vec3 streak = vec3(0.0);
+      for (int i = 1; i <= 8; i++) {
+        float o = float(i) * 0.014;
+        streak += max(texture2D(tDiffuse, vUv + vec2(o, 0.0)).rgb - 0.55, 0.0) + max(texture2D(tDiffuse, vUv - vec2(o, 0.0)).rgb - 0.55, 0.0);
+      }
+      c += streak * 0.045 * uFlare;
+      // light rays: march toward the sphere's centre on screen and pick up its glow
+      if (uRays > 0.0) {
+        vec2 stp = (vUv - uLight) / 24.0 * 0.85;
+        vec2 sp = vUv; float decay = 1.0; vec3 rays = vec3(0.0);
+        for (int i = 0; i < 24; i++) {
+          sp -= stp;
+          rays += max(texture2D(tDiffuse, sp).rgb - 0.25, 0.0) * decay;
+          decay *= 0.93;
+        }
+        c += rays * 0.03 * uRays * uFlare;
+      }
+      // film grade: a touch more saturation, cool shadows, soft highlight roll-off
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(lum), c, 1.1);
+      c += vec3(0.0, 0.004, 0.01) * (1.0 - smoothstep(0.0, 0.25, lum));
+      c = c / (1.0 + max(lum - 1.2, 0.0) * 0.3);
+      c *= 1.0 - r * 0.9;
+      c += (h(vUv.x * 913.0 + vUv.y * 577.0 + fract(uTime) * 91.0) - 0.5) * 0.012;
+      gl_FragColor = vec4(c, 1.0);
+    }`
+});
+composer.addPass(fx);
+composer.addPass(new OutputPass());
+
+// ---------- GLSL simplex noise (Ashima / Stefan Gustavson, MIT) ----------
+const SNOISE = `
+vec3 mod289(vec3 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 mod289(vec4 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec4 permute(vec4 x){ return mod289(((x * 34.0) + 1.0) * x); }
+vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+float snoise(vec3 v){
+  const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(
+            i.z + vec4(0.0, i1.z, i2.z, 1.0))
+          + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+          + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0) * 2.0 + 1.0;
+  vec4 s1 = floor(b1) * 2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m * m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+}`;
+
+// ---------- shared uniforms, colours per state ----------
+const U = {
+  uTime: { value: 0 }, uMorph: { value: 0 }, uWave: { value: 1 }, uAmp: { value: 0 },
+  uSpeed: { value: 1 }, uSpark: { value: 0 }, uPix: { value: 600 }, uSize: { value: 1 },
+  uFlow: { value: 1 }, uFocus: { value: 4 }, uMid: { value: 0 },
+  uShape: { value: 0 }, uShapeN: { value: new THREE.Vector3(0, 0, 1) },
+  uShockDir: { value: new THREE.Vector3(0, 0, 1) }, uShockT: { value: 99 },
+  uPointer: { value: new THREE.Vector3(0, 0, 1) }, uPointerAmt: { value: 0 },
+  uC1: { value: new THREE.Color() }, uC2: { value: new THREE.Color() },
+  uC3: { value: new THREE.Color() }, uC4: { value: new THREE.Color() },
+};
+
+// ---------- the particle cloud ----------
+const loading = document.getElementById('loading');
+const isSmall = innerWidth < 700;
+const COUNT = isSmall ? 60000 : 150000;
+let particles;
+
+function brainPoints() {
+  // build the brain surface once, then hand back vertices + how deep in a fold each one is
+  const parts = [buildHemisphere(1, 64), buildHemisphere(-1, 64), buildCerebellum(), ...buildStem()];
+  const pts = [], folds = [];
+  for (const g of parts) {
+    const p = g.attributes.position, f = g.attributes.fold;
+    for (let i = 0; i < p.count; i++) { pts.push(p.getX(i), p.getY(i) - 0.1, p.getZ(i)); folds.push(f.getX(i)); }
+  }
+  return { pts, folds, n: folds.length };
+}
+
+function buildParticles() {
+  const sphere = new Float32Array(COUNT * 3);
+  const brainPos = new Float32Array(COUNT * 3);
+  const rnd = new Float32Array(COUNT * 4);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const B = brainPoints();
+  for (let i = 0; i < COUNT; i++) {
+    // fibonacci lattice gives that neat dotted-grid look from the references
+    const y = 1 - 2 * (i + 0.5) / COUNT, r = Math.sqrt(1 - y * y), a = i * golden;
+    const j = 0.004;
+    sphere[i * 3] = Math.cos(a) * r + (rand() - 0.5) * j;
+    sphere[i * 3 + 1] = y + (rand() - 0.5) * j;
+    sphere[i * 3 + 2] = Math.sin(a) * r + (rand() - 0.5) * j;
+    const k = Math.floor(rand() * B.n);
+    brainPos[i * 3] = B.pts[k * 3] + (rand() - 0.5) * 0.012;
+    brainPos[i * 3 + 1] = B.pts[k * 3 + 1] + (rand() - 0.5) * 0.012;
+    brainPos[i * 3 + 2] = B.pts[k * 3 + 2] + (rand() - 0.5) * 0.012;
+    rnd[i * 4] = rand();                  // loose / stray particle picker
+    rnd[i * 4 + 1] = 0.5 + rand() ** 3 * 2.2;   // size, mostly small with a few bright specks
+    rnd[i * 4 + 2] = rand();              // phase
+    rnd[i * 4 + 3] = B.folds[k];          // fold depth in brain form
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(sphere, 3));
+  geo.setAttribute('aBrain', new THREE.BufferAttribute(brainPos, 3));
+  geo.setAttribute('aRand', new THREE.BufferAttribute(rnd, 4));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: SNOISE + `
+      attribute vec3 aBrain; attribute vec4 aRand;
+      uniform float uTime, uMorph, uWave, uAmp, uSpeed, uSpark, uPix, uSize, uFlow, uFocus, uShockT, uPointerAmt;
+      uniform vec3 uC1, uC2, uC3, uC4, uShockDir, uPointer;
+      varying vec3 vCol; varying float vA, vBlur;
+      vec3 ramp(float h){
+        if (h > 0.66) return mix(uC2, uC1, (h - 0.66) / 0.34);
+        if (h > 0.33) return mix(uC3, uC2, (h - 0.33) / 0.33);
+        return mix(uC4, uC3, h / 0.33);
+      }
+      void main(){
+        float t = uTime * uSpeed;
+        vec3 n = normalize(position);
+        // big slow swells + finer ripples, like a surface shaken by sound
+        float w  = snoise(n * 1.5 + vec3(0.0, t * 0.3, t * 0.1));
+        float w2 = snoise(n * 3.6 - vec3(t * 0.55, 0.0, t * 0.2));
+        float w3 = snoise(n * 9.0 + vec3(t * 1.2));
+        float band = sin(n.y * 9.0 - t * 2.4 + w * 3.0);
+        float disp = w * 0.11 * uWave + w2 * 0.05 * uWave + w3 * 0.015
+                   + uAmp * (0.16 * max(w2, 0.0) + 0.05 * band + 0.06 * w3);
+        float loose = step(0.94, aRand.x);
+        float drift = fract(aRand.z + t * 0.06);
+        disp += loose * (0.06 + 0.45 * drift * (0.4 + uWave * 0.6));
+        // shockwave rolling over the surface after a state change or a tap
+        float ang = acos(clamp(dot(n, uShockDir), -1.0, 1.0));
+        float shock = exp(-pow((ang - uShockT * 1.9) * 7.0, 2.0)) * exp(-uShockT * 1.1);
+        disp += shock * 0.15;
+        // the bit under your cursor bulges out a little
+        float pd = distance(n, uPointer);
+        float push = exp(-pd * pd * 16.0) * uPointerAmt;
+        disp += push * (0.16 + 0.05 * w3);
+        // currents: slide particles along the surface so it looks like it flows
+        vec3 q = n * 2.0;
+        vec3 flow = vec3(snoise(q + vec3(t * 0.22, 0.0, 0.0)),
+                         snoise(q + vec3(0.0, t * 0.22, 17.0)),
+                         snoise(q + vec3(31.0, 0.0, t * 0.22)));
+        flow -= n * dot(flow, n);
+        vec3 sp = normalize(n + flow * 0.07 * uFlow) * (1.0 + disp);
+
+        vec3 bn = normalize(aBrain - vec3(0.0, 0.05, 0.0));
+        vec3 bp = aBrain * 1.25 + bn * (w2 * 0.025 * uWave + uAmp * 0.04 * band + loose * 0.3 * drift);
+        vec3 p = mix(sp, bp, uMorph);
+
+        float h = clamp(p.y * 0.45 + 0.5 + w * 0.12, 0.0, 1.0);
+        vCol = ramp(h);
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vec3 vn = normalize(normalMatrix * mix(n, bn, uMorph));
+        float rim = 1.0 - abs(vn.z);
+        float back = vn.z < 0.0 ? 0.45 : 1.0;
+        float tw = 0.65 + 0.35 * sin(uTime * 2.3 + aRand.z * 40.0);
+        float spark = uSpark * step(0.992, fract(aRand.z * 53.0 + uTime * 0.9)) * 4.0;
+        vA = (0.25 + 0.55 * pow(rim, 2.2) + spark * 0.6 + shock * 1.4 + push * 0.8) * back * tw
+           * (1.0 - loose * 0.35 * drift)
+           * (1.0 - aRand.w * 0.75 * uMorph)
+           * (1.0 + uAmp * 0.4);
+        // depth of field: front surface sharp, the far side goes soft like a real lens
+        float blur = clamp(abs(-mv.z - uFocus) * 0.9, 0.0, 1.0);
+        vBlur = blur;
+        vA /= 1.0 + blur * blur * 4.0;
+        gl_PointSize = max(1.0, uSize * aRand.y * uPix / -mv.z * (1.0 + blur * 2.4));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float a = smoothstep(0.5, mix(0.05, 0.36, vBlur), d);
+        gl_FragColor = vec4(vCol * a * vA * 0.38, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  particles = new THREE.Points(geo, mat);
+  scene.add(particles);
+}
+
+// ---------- real simulation: every particle has a velocity, a spring home and turbulence ----------
+// runs in two float textures on the GPU (GPUComputationRenderer). if the device can't do
+// float textures we fall back to buildParticles() above, which is the old shader-only version.
+const savedQuality = (() => { try { return JSON.parse(localStorage.getItem('nova-quality')); } catch { return null; } })();
+const SIM_SIZE = isSmall ? 224 : savedQuality === 'ultra' ? 512 : 384;   // 50k phones, 147k desktop, 262k ultra
+let gpu = null, posVar, velVar;
+const simU = { uDt: { value: 0.016 }, uStiff: { value: 28 } };
+
+const WAVE_GLSL = `
+  // same surface the old version drew, now used as the spring target
+  vec3 shapeP;
+  vec3 targetFor(vec4 home, vec4 br, float t){
+    vec3 n = home.xyz;
+    float w  = snoise(n * 1.5 + vec3(0.0, t * 0.3, t * 0.1));
+    float w2 = snoise(n * 3.6 - vec3(t * 0.55, 0.0, t * 0.2));
+    float w3 = snoise(n * 9.0 + vec3(t * 1.2));
+    float band = sin(n.y * 9.0 - t * 2.4 + w * 3.0);
+    float disp = w * 0.11 * uWave + w2 * 0.05 * uWave + w3 * 0.015
+               + uAmp * (0.16 * max(w2, 0.0) + 0.05 * band + 0.06 * w3) + uMid * 0.07 * band;
+    float ang = acos(clamp(dot(n, uShockDir), -1.0, 1.0));
+    disp += exp(-pow((ang - uShockT * 1.9) * 7.0, 2.0)) * exp(-uShockT * 1.1) * 0.15;
+    float loose = step(0.94, home.w);
+    disp += loose * (0.08 + 0.4 * fract(home.w * 97.0 + t * 0.05) * (0.4 + uWave * 0.6));
+    vec3 sp = n * (1.0 + disp);
+    vec3 bn = normalize(br.xyz - vec3(0.0, 0.05, 0.0));
+    vec3 bp = br.xyz * 1.25 + bn * (w2 * 0.025 * uWave + uAmp * 0.04 * band + loose * 0.25);
+    vec3 sh = shapeP + uShapeN * (sin(t * 2.0 + shapeP.x * 4.0) * 0.02 + uAmp * 0.06 * w2);
+    return mix(mix(sp, bp, uMorph), sh, uShape);
+  }`;
+
+function buildSim() {
+  const sim = new GPUComputationRenderer(SIM_SIZE, SIM_SIZE, renderer);
+  if (!renderer.capabilities.isWebGL2 && !renderer.extensions.has('OES_texture_float')) throw new Error('no float textures');
+  const count = SIM_SIZE * SIM_SIZE;
+  const home = sim.createTexture(), brainTex = sim.createTexture(), rndTex = sim.createTexture();
+  const pos0 = sim.createTexture(), vel0 = sim.createTexture();
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  const B = brainPoints();
+  const H = home.image.data, BR = brainTex.image.data, R = rndTex.image.data, P = pos0.image.data;
+  for (let i = 0; i < count; i++) {
+    const y = 1 - 2 * (i + 0.5) / count, r = Math.sqrt(1 - y * y), a = i * golden;
+    const k = Math.floor(rand() * B.n), o = i * 4;
+    H.set([Math.cos(a) * r, y, Math.sin(a) * r, rand()], o);
+    BR.set([B.pts[k * 3] + (rand() - 0.5) * 0.012, B.pts[k * 3 + 1] + (rand() - 0.5) * 0.012, B.pts[k * 3 + 2] + (rand() - 0.5) * 0.012, B.folds[k]], o);
+    R.set([rand(), 0.5 + rand() ** 3 * 2.2, rand(), 0.6 + rand() * 0.8], o);
+    // start scattered so it forms itself on load
+    v3.randomDirection().multiplyScalar(1.5 + rand() * 2.5);
+    P.set([v3.x, v3.y, v3.z, 1], o);
+  }
+  [home, brainTex, rndTex].forEach(t => { t.needsUpdate = true; });
+
+  velVar = sim.addVariable('textureVelocity', SNOISE + `
+    uniform float uTime, uMorph, uWave, uAmp, uSpeed, uFlow, uShockT, uPointerAmt, uDt, uStiff, uMid;
+    uniform vec3 uShockDir, uPointer;
+    uniform sampler2D tHome, tBrain, tRand, tShape;
+    uniform float uShape; uniform vec3 uShapeN;
+    ${WAVE_GLSL}
+    void main(){
+      vec2 uv = gl_FragCoord.xy / resolution.xy;
+      vec3 pos = texture2D(texturePosition, uv).xyz;
+      vec3 vel = texture2D(textureVelocity, uv).xyz;
+      vec4 home = texture2D(tHome, uv), br = texture2D(tBrain, uv), rnd = texture2D(tRand, uv);
+      float t = uTime * uSpeed;
+      shapeP = texture2D(tShape, uv).xyz;
+      vec3 target = targetFor(home, br, t);
+      float loose = step(0.94, home.w);
+      // turbulence: three noise fields, a cheap stand-in for curl noise
+      vec3 q = pos * 1.7 + vec3(0.0, t * 0.25, t * 0.1);
+      vec3 turb = vec3(snoise(q), snoise(q + vec3(17.0, 3.0, 5.0)), snoise(q + vec3(31.0, 11.0, 7.0)));
+      float k = uStiff * rnd.w * mix(1.0, 0.12, loose);
+      vec3 acc = (target - pos) * k + turb * uFlow * (0.7 + loose * 1.0);
+      // cursor pushes particles away like a hand through smoke
+      vec3 d = pos - uPointer * 1.05;
+      float dl = length(d);
+      acc += (d / (dl + 1e-4)) * uPointerAmt * 9.0 * exp(-dl * dl * 12.0);
+      vel += acc * uDt;
+      vel *= exp(-uDt * 3.2);
+      gl_FragColor = vec4(vel, 1.0);
+    }`, vel0);
+  posVar = sim.addVariable('texturePosition', `
+    uniform float uDt;
+    void main(){
+      vec2 uv = gl_FragCoord.xy / resolution.xy;
+      vec4 p = texture2D(texturePosition, uv);
+      vec3 v = texture2D(textureVelocity, uv).xyz;
+      gl_FragColor = vec4(p.xyz + v * uDt, 1.0);
+    }`, pos0);
+  sim.setVariableDependencies(velVar, [posVar, velVar]);
+  sim.setVariableDependencies(posVar, [posVar, velVar]);
+  shapeTex = sim.createTexture();
+  const extra = { tHome: { value: home }, tBrain: { value: brainTex }, tRand: { value: rndTex }, tShape: { value: shapeTex } };
+  Object.assign(velVar.material.uniforms, U, simU, extra);
+  Object.assign(posVar.material.uniforms, simU);
+  const err = sim.init();
+  if (err) throw new Error(err);
+  gpu = sim;
+
+  // one point per texel, the vertex shader looks its position up
+  const ref = new Float32Array(count * 2), rndA = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    ref[i * 2] = (i % SIM_SIZE + 0.5) / SIM_SIZE;
+    ref[i * 2 + 1] = (Math.floor(i / SIM_SIZE) + 0.5) / SIM_SIZE;
+    rndA.set(R.subarray(i * 4, i * 4 + 4), i * 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  geo.setAttribute('ref', new THREE.BufferAttribute(ref, 2));
+  geo.setAttribute('aRand', new THREE.BufferAttribute(rndA, 4));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
+
+  const mat = new THREE.ShaderMaterial({
+    uniforms: Object.assign({ tPos: { value: null }, tVel: { value: null } }, U, extra),
+    vertexShader: `
+      attribute vec2 ref; attribute vec4 aRand;
+      uniform sampler2D tPos, tVel, tHome, tBrain;
+      uniform float uTime, uMorph, uAmp, uSpark, uPix, uSize, uFocus, uShockT, uPointerAmt, uShape;
+      uniform vec3 uShapeN;
+      uniform vec3 uC1, uC2, uC3, uC4, uShockDir, uPointer;
+      varying vec3 vCol; varying float vA, vBlur;
+      vec3 ramp(float h){
+        if (h > 0.66) return mix(uC2, uC1, (h - 0.66) / 0.34);
+        if (h > 0.33) return mix(uC3, uC2, (h - 0.33) / 0.33);
+        return mix(uC4, uC3, h / 0.33);
+      }
+      void main(){
+        vec3 p = texture2D(tPos, ref).xyz;
+        float speed = length(texture2D(tVel, ref).xyz);
+        vec4 home = texture2D(tHome, ref), br = texture2D(tBrain, ref);
+        vec3 n = mix(mix(normalize(p + 1e-4), normalize(br.xyz - vec3(0.0, 0.05, 0.0)), uMorph), uShapeN, uShape);
+        // hot particles (moving fast) go whiter, like sparks
+        vCol = mix(ramp(clamp(p.y * 0.45 + 0.5, 0.0, 1.0)), vec3(1.0), clamp(speed * 0.35, 0.0, 0.55));
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vec3 vn = normalize(normalMatrix * n);
+        float rim = 1.0 - abs(vn.z);
+        float back = vn.z < 0.0 ? 0.45 : 1.0;
+        float tw = 0.65 + 0.35 * sin(uTime * 2.3 + aRand.z * 40.0);
+        float spark = uSpark * step(0.992, fract(aRand.z * 53.0 + uTime * 0.9)) * 4.0;
+        float ang = acos(clamp(dot(normalize(home.xyz), uShockDir), -1.0, 1.0));
+        float shock = exp(-pow((ang - uShockT * 1.9) * 7.0, 2.0)) * exp(-uShockT * 1.1);
+        float loose = step(0.94, home.w);
+        vA = (0.25 + 0.55 * pow(rim, 2.2) + spark * 0.6 + shock * 1.2 + min(speed, 2.0) * 0.35) * back * tw
+           * (1.0 - loose * 0.3) * (1.0 - br.w * 0.75 * uMorph * (1.0 - uShape)) * (1.0 + uAmp * 0.4) * (1.0 + uShape * 1.6);
+        float blur = clamp(abs(-mv.z - uFocus) * 0.9, 0.0, 1.0);
+        vBlur = blur;
+        vA /= 1.0 + blur * blur * 4.0;
+        gl_PointSize = max(1.0, uSize * aRand.y * uPix / -mv.z * (1.0 + blur * 2.4));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float a = smoothstep(0.5, mix(0.05, 0.36, vBlur), d);
+        gl_FragColor = vec4(vCol * a * vA * 0.38, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  particles = new THREE.Points(geo, mat);
+  particles.frustumCulled = false;
+  scene.add(particles);
+
+  // motion blur: a short line behind every particle, only visible when it moves fast
+  const sref = new Float32Array(count * 4), sside = new Float32Array(count * 2);
+  for (let i = 0; i < count; i++) {
+    sref.set([ref[i * 2], ref[i * 2 + 1], ref[i * 2], ref[i * 2 + 1]], i * 4);
+    sside[i * 2 + 1] = 1;
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 6), 3));
+  sg.setAttribute('ref', new THREE.BufferAttribute(sref, 2));
+  sg.setAttribute('aSide', new THREE.BufferAttribute(sside, 1));
+  const streaks = new THREE.LineSegments(sg, new THREE.ShaderMaterial({
+    uniforms: { ...U, tPos: mat.uniforms.tPos, tVel: mat.uniforms.tVel },
+    vertexShader: `
+      attribute vec2 ref; attribute float aSide;
+      uniform sampler2D tPos, tVel; uniform vec3 uC1, uC3;
+      varying vec3 vCol; varying float vA;
+      void main(){
+        vec3 p = texture2D(tPos, ref).xyz, v = texture2D(tVel, ref).xyz;
+        float s = length(v);
+        p -= v * aSide * 0.07;
+        vCol = mix(uC3, uC1, clamp(p.y * 0.45 + 0.5, 0.0, 1.0));
+        vA = smoothstep(0.25, 1.5, s) * (1.0 - aSide);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `varying vec3 vCol; varying float vA; void main(){ gl_FragColor = vec4(vCol * vA * 0.25, 1.0); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  streaks.frustumCulled = false;
+  particles.add(streaks);
+  return count;
+}
+
+function stepSim(dt) {
+  if (!gpu) return;
+  // two half steps keep the springs stable when the frame rate dips
+  simU.uDt.value = dt / 2;
+  gpu.compute(); gpu.compute();
+  particles.material.uniforms.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
+  particles.material.uniforms.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
+}
+
+// glassy core: a soft fresnel orb behind the particles, fades out in brain form
+const orbMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uOrb: { value: 1 } },
+  vertexShader: SNOISE + `
+    uniform float uTime, uWave, uAmp, uSpeed;
+    varying vec3 vN, vV, vP;
+    void main(){
+      vec3 n = normalize(position);
+      float w = snoise(n * 1.5 + vec3(0.0, uTime * uSpeed * 0.3, uTime * uSpeed * 0.1));
+      vec3 p = n * (0.9 + w * 0.05 * uWave + uAmp * 0.03);
+      vec4 w4 = modelMatrix * vec4(p, 1.0);
+      vN = normalize(mat3(modelMatrix) * n); vV = normalize(cameraPosition - w4.xyz); vP = p;
+      gl_Position = projectionMatrix * viewMatrix * w4;
+    }`,
+  fragmentShader: SNOISE + `
+    uniform vec3 uC1, uC2, uC3, uC4; uniform float uOrb, uTime, uAmp;
+    varying vec3 vN, vV, vP;
+    void main(){
+      float f = pow(1.0 - abs(dot(normalize(vN), vV)), 3.0);
+      float swirl = snoise(vP * 2.2 + vec3(uTime * 0.2)) * 0.5 + 0.5;
+      vec3 c = mix(uC3, uC1, clamp(vP.y * 0.5 + 0.5, 0.0, 1.0));
+      c = mix(c, uC4, smoothstep(0.55, 0.95, swirl) * 0.5);
+      float inner = 0.05 + 0.08 * swirl + uAmp * 0.05;
+      gl_FragColor = vec4(c * (f * 0.35 + inner * 0.7) * uOrb, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const orb = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), orbMat);
+scene.add(orb);
+
+// ---------- volumetric nebula: glowing gas raymarched inside the sphere ----------
+const nebMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uNeb: { value: 1 } },
+  vertexShader: `varying vec3 vWorld; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: SNOISE + `
+    uniform vec3 uC1, uC2, uC3, uC4; uniform float uTime, uSpeed, uAmp, uNeb, uWave;
+    varying vec3 vWorld;
+    const float R = 0.9;
+    vec3 ramp(float h){
+      if (h > 0.66) return mix(uC2, uC1, (h - 0.66) / 0.34);
+      if (h > 0.33) return mix(uC3, uC2, (h - 0.33) / 0.33);
+      return mix(uC4, uC3, h / 0.33);
+    }
+    float density(vec3 p, float t){
+      // two octaves of drifting noise, twisted a little so it swirls
+      float a = p.y * 1.2 + t * 0.15;
+      p.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * p.xz;
+      float d = snoise(p * 1.8 + vec3(0.0, t * 0.25, 0.0)) * 0.65 + snoise(p * 4.2 - vec3(t * 0.4)) * 0.35;
+      float fall = 1.0 - smoothstep(0.35, R, length(p));
+      return max(d * 0.9 + 0.15 + uAmp * 0.25, 0.0) * fall;
+    }
+    void main(){
+      vec3 ro = cameraPosition, rd = normalize(vWorld - cameraPosition);
+      float b = dot(ro, rd), c = dot(ro, ro) - R * R, h = b * b - c;
+      if (h < 0.0) discard;
+      h = sqrt(h);
+      float t0 = max(-b - h, 0.0), t1 = -b + h;
+      float stepLen = (t1 - t0) / 20.0;
+      float t = uTime * uSpeed;
+      vec3 col = vec3(0.0); float trans = 1.0;
+      for (int i = 0; i < 20; i++) {
+        vec3 p = ro + rd * (t0 + (float(i) + 0.5) * stepLen);
+        float d = density(p, t) * stepLen * 3.0;
+        vec3 cc = ramp(clamp(p.y * 0.55 + 0.5, 0.0, 1.0));
+        col += cc * d * trans;
+        trans *= exp(-d * 1.2);
+        if (trans < 0.05) break;
+      }
+      gl_FragColor = vec4(col * 0.45 * uNeb, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+});
+const nebula = new THREE.Mesh(new THREE.SphereGeometry(0.9, 48, 32), nebMat);
+scene.add(nebula);
+
+// ---------- glass shell: fresnel, a sharp highlight, a soft window reflection and a rainbow film ----------
+const glassMat = new THREE.ShaderMaterial({
+  uniforms: { ...U, uGlass: { value: 1 } },
+  vertexShader: SNOISE + `
+    uniform float uTime, uSpeed, uWave, uAmp;
+    varying vec3 vN, vV, vP;
+    void main(){
+      vec3 n = normalize(position);
+      float w = snoise(n * 1.5 + vec3(0.0, uTime * uSpeed * 0.3, uTime * uSpeed * 0.1));
+      vec3 p = n * (1.12 + w * 0.03 * uWave + uAmp * 0.02);
+      vec4 wp = modelMatrix * vec4(p, 1.0);
+      vN = normalize(mat3(modelMatrix) * n); vV = normalize(cameraPosition - wp.xyz); vP = p;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }`,
+  fragmentShader: `
+    uniform vec3 uC1, uC3; uniform float uGlass, uTime;
+    varying vec3 vN, vV, vP;
+    void main(){
+      vec3 n = normalize(vN), v = normalize(vV);
+      float nv = abs(dot(n, v));
+      float fres = pow(1.0 - nv, 4.0);
+      vec3 L = normalize(vec3(-0.5, 0.8, 0.6));
+      float spec = pow(max(dot(n, normalize(L + v)), 0.0), 180.0);
+      // a soft rectangle "window" reflected near the top
+      vec3 r = reflect(-v, n);
+      float win = smoothstep(0.55, 0.7, r.y) * smoothstep(0.5, 0.2, abs(r.x)) * 0.35;
+      // thin-film rainbow at grazing angles
+      vec3 film = 0.5 + 0.5 * cos(6.2832 * (fres * 1.4 + vP.y * 0.15 + vec3(0.0, 0.33, 0.67)));
+      vec3 col = mix(uC1, uC3, 0.5) * fres * 0.35 + film * fres * 0.25 + vec3(1.0) * (spec * 1.2 + win * 0.12);
+      gl_FragColor = vec4(col * uGlass, 1.0);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), glassMat);
+scene.add(glass);
+
+// ---------- orbiting ring: Kepler-style, inner particles go round faster ----------
+const ring = new THREE.Group();
+ring.rotation.set(0.38, 0, 0.18);
+scene.add(ring);
+let ringT = 0, ringMat;
+function buildRing() {
+  const n = isSmall ? 15000 : 40000;
+  const r = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const rr = 1.35 + rand() ** 1.8 * 0.85;
+    r.set([rr, rand() * Math.PI * 2, (rand() - 0.5) * 0.05 * rr, 0.4 + rand() ** 2 * 1.6], i * 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aOrb', new THREE.BufferAttribute(r, 4));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
+  ringMat = new THREE.ShaderMaterial({
+    uniforms: { ...U, uRingT: { value: 0 }, uRing: { value: 1 } },
+    vertexShader: `
+      attribute vec4 aOrb;
+      uniform float uRingT, uTime, uAmp, uPix, uSize, uFocus, uRing;
+      uniform vec3 uC1, uC2, uC3;
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float r = aOrb.x;
+        float w = 0.9 / pow(r, 1.5);
+        float a = aOrb.y + uRingT * w;
+        r *= 1.0 + uAmp * 0.06 * sin(a * 8.0 - uTime * 6.0);
+        vec3 p = vec3(cos(a) * r, aOrb.z + sin(a * 3.0 + aOrb.y) * 0.01, sin(a) * r);
+        float k = (aOrb.x - 1.35) / 0.85;
+        vCol = mix(uC1, uC3, k);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float blur = clamp(abs(-mv.z - uFocus) * 0.7, 0.0, 1.0);
+        vBlur = blur;
+        vA = (0.5 - k * 0.3) * (0.7 + 0.3 * sin(uTime * 2.0 + aOrb.y * 30.0)) * uRing / (1.0 + blur * blur * 4.0);
+        gl_PointSize = max(1.0, uSize * aOrb.w * uPix / -mv.z * (1.0 + blur * 2.4));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        gl_FragColor = vec4(vCol * smoothstep(0.5, mix(0.05, 0.36, vBlur), d) * vA * 0.35, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  ring.add(new THREE.Points(g, ringMat));
+}
+
+// ---------- plasma arcs: jagged bolts that jump across the surface while Nova thinks ----------
+const ARCS = 7, ARC_SEG = 28;
+const arcGeo = new THREE.BufferGeometry();
+arcGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARCS * ARC_SEG * 6), 3));
+const arcMat = new THREE.LineBasicMaterial({ color: '#cfe6ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const arcs = new THREE.LineSegments(arcGeo, arcMat);
+arcs.frustumCulled = false;
+scene.add(arcs);
+let arcTimer = 0;
+const ta = new THREE.Vector3(), tb = new THREE.Vector3(), tp = new THREE.Vector3(), tq = new THREE.Vector3();
+function regenArcs() {
+  const pos = arcGeo.attributes.position.array;
+  let o = 0;
+  for (let k = 0; k < ARCS; k++) {
+    ta.randomDirection();
+    tb.copy(ta).add(tp.randomDirection().multiplyScalar(0.5 + rand() * 0.7)).normalize();
+    let prev = null;
+    for (let i = 0; i <= ARC_SEG; i++) {
+      const f = i / ARC_SEG;
+      tq.copy(ta).lerp(tb, f).normalize();
+      const jitter = Math.sin(f * Math.PI) * 0.07;
+      tq.multiplyScalar(1.04 + Math.sin(f * Math.PI) * (0.12 + rand() * 0.05))
+        .add(tp.randomDirection().multiplyScalar(jitter * rand()));
+      if (prev) { pos.set([prev.x, prev.y, prev.z, tq.x, tq.y, tq.z], o); o += 6; }
+      prev = prev || new THREE.Vector3();
+      prev.copy(tq);
+    }
+  }
+  arcGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------- sound rings: a ring of light pushes out on each loud syllable ----------
+const waves = [];
+for (let i = 0; i < 6; i++) {
+  const pts = [];
+  for (let j = 0; j < 720; j++) { const a = j / 720 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a), (rand() - 0.5) * 0.01, Math.sin(a))); }
+  const m = new THREE.Points(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.PointsMaterial({ size: 0.018, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, color: '#ffffff' }));
+  m.visible = false;
+  m.userData.age = 9;
+  scene.add(m);
+  waves.push(m);
+}
+let waveCool = 0, lastLevel = 0;
+function spawnWave() {
+  const w = waves.find(x => x.userData.age > 1.4);
+  if (!w) return;
+  w.userData.age = 0;
+  w.rotation.set((rand() - 0.5) * 0.5, 0, (rand() - 0.5) * 0.5);
+  w.visible = true;
+}
+
+// soft light in the middle, makes the sphere feel lit from inside
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.3)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+core.scale.setScalar(2.4);
+scene.add(core);
+
+// ---------- glass floor: a real reflection, softened with a small blur and faded out at the edges ----------
+const FLOOR_Y = -1.55;
+const floor = new Reflector(new THREE.PlaneGeometry(14, 14), {
+  textureWidth: Math.round(innerWidth * 0.5), textureHeight: Math.round(innerHeight * 0.5),
+  shader: {
+    name: 'GlassFloor',
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null },
+                uGlow: { value: new THREE.Color() }, uStrength: { value: 1 } },
+    vertexShader: `
+      uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 vXY;
+      void main(){ vUv = textureMatrix * vec4(position, 1.0); vXY = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform sampler2D tDiffuse; uniform vec3 uGlow; uniform float uStrength;
+      varying vec4 vUv; varying vec2 vXY;
+      void main(){
+        vec2 uv = vUv.xy / vUv.w;
+        vec3 r = texture2D(tDiffuse, uv).rgb * 0.4;
+        r += (texture2D(tDiffuse, uv + vec2(0.004, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(0.004, 0.0)).rgb
+            + texture2D(tDiffuse, uv + vec2(0.0, 0.006)).rgb + texture2D(tDiffuse, uv - vec2(0.0, 0.006)).rgb) * 0.15;
+        float d = length(vXY);
+        float fade = smoothstep(4.5, 0.4, d);
+        // fine grid etched in the glass, only near the middle
+        vec2 g = abs(fract(vXY * 2.0) - 0.5);
+        float grid = smoothstep(0.48, 0.5, max(g.x, g.y)) * smoothstep(3.0, 0.5, d);
+        vec3 pool = uGlow * exp(-d * d * 0.9) * 0.12;
+        gl_FragColor = vec4((r * 0.45 * fade + pool + uGlow * grid * 0.05) * uStrength, 1.0);
+      }`,
+  },
+});
+floor.material.transparent = true;
+floor.material.depthWrite = false;
+floor.material.blending = THREE.AdditiveBlending;
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = FLOOR_Y;
+scene.add(floor);
+
+// ---------- quality switch ----------
+const QUALITY = {
+  ultra:  { pr: Math.min(devicePixelRatio, 2), floor: true,  rays: 1, neb: true, sim: 512 },
+  high:   { pr: Math.min(devicePixelRatio, 2), floor: true,  rays: 1, neb: true },
+  medium: { pr: Math.min(devicePixelRatio, 1.25), floor: true, rays: 1, neb: true },
+  low:    { pr: 1, floor: false, rays: 0, neb: false },
+};
+let quality = QUALITY[savedQuality] && !(isSmall && savedQuality === 'ultra') ? savedQuality : isSmall ? 'medium' : 'high';
+function setQuality(q) {
+  // ultra needs a bigger simulation, which is built at start, so save and reload
+  const needSim = q === 'ultra' ? 512 : 384;
+  if (!isSmall && gpu && needSim !== SIM_SIZE) {
+    try { localStorage.setItem('nova-quality', JSON.stringify(q)); } catch {}
+    toast(q === 'ultra' ? 'Restarting with 262,000 particles…' : 'Restarting with 147,000 particles…');
+    setTimeout(() => location.reload(), 700);
+    return;
+  }
+  quality = q;
+  try { localStorage.setItem('nova-quality', JSON.stringify(q)); } catch {}
+  const Q = QUALITY[q];
+  renderer.setPixelRatio(Q.pr);
+  composer.setPixelRatio(Q.pr);
+  floor.visible = Q.floor;
+  fx.uniforms.uRays.value = Q.rays;
+  const b = document.getElementById('quality');
+  if (b) b.textContent = 'Quality: ' + q;
+  resize();
+}
+
+// plexus inside: a few points joined by thin lines, the "network" look
+const plexus = new THREE.Group();
+scene.add(plexus);
+function buildPlexus() {
+  const pts = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i < 140; i++) { v.randomDirection().multiplyScalar(0.25 + Math.cbrt(rand()) * 0.6); pts.push(v.clone()); }
+  const lines = [];
+  pts.forEach((a, i) => pts.forEach((b, j) => { if (j > i && a.distanceTo(b) < 0.28) lines.push(a.x, a.y, a.z, b.x, b.y, b.z); }));
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+  plexus.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({
+    color: '#7aa8ff', transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const pg = new THREE.BufferGeometry().setFromPoints(pts);
+  plexus.add(new THREE.Points(pg, new THREE.PointsMaterial({
+    color: '#cfe0ff', size: 0.018, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })));
+}
+
+// ---------- states ----------
+const STATES = {
+  idle:      { cols: ['#3fd6ff', '#5a6dff', '#b14dff', '#ff7a3c'], wave: 0.7, speed: 0.6, spin: 0.08, spark: 0,   bloom: 0.8,  orb: 1,   pulses: 80,
+               name: 'Idle', hint: 'Breathing slowly, waiting for "Nova".' },
+  listening: { cols: ['#7af4ff', '#3f8cff', '#9b5cff', '#ff5fa8'], wave: 1.0, speed: 1.0, spin: 0.04, spark: 0.3, bloom: 1.05, orb: 1.3, pulses: 240,
+               name: 'Listening', hint: 'Wake word heard. Taking in your voice.' },
+  thinking:  { cols: ['#b9a2ff', '#6a3cff', '#ff4fd8', '#ffa13d'], wave: 1.5, speed: 2.2, spin: 0.5,  spark: 1.0, bloom: 1.1,  orb: 1.2, pulses: 560,
+               name: 'Thinking', hint: 'Working out the intent and the task.' },
+  speaking:  { cols: ['#45ffd0', '#33b4ff', '#a35bff', '#ff6a5a'], wave: 0.9, speed: 1.2, spin: 0.12, spark: 0.2, bloom: 1.0,  orb: 1.2, pulses: 220,
+               name: 'Speaking', hint: 'Answering out loud.' },
+  scanning:  { cols: ['#8dffc4', '#2fe0c8', '#2f9bff', '#6a5cff'], wave: 0.45, speed: 0.8, spin: 0, spark: 0.4, bloom: 0.9, orb: 1, pulses: 150,
+               name: 'Face scan', hint: 'Checking who is in front of the camera.' },
+};
+const target = { ...STATES.idle, morph: 0, shape: 0 };
+const cur = { wave: 0.7, speed: 0.6, spin: 0.08, spark: 0, bloom: 0.8, orb: 1, pulses: 80, morph: 0, shape: 0 };
+const tCols = STATES.idle.cols.map(c => new THREE.Color(c));
+[U.uC1, U.uC2, U.uC3, U.uC4].forEach((u, i) => u.value.copy(tCols[i]));
+let state = 'idle', stateStart = 0;
+
+const $ = id => document.getElementById(id);
+const stateBtns = [...document.querySelectorAll('[data-s]')];
+function setState(s, fromDemo = false) {
+  if (!fromDemo) clearDemo();
+  if (s === state) return;
+  state = s;
+  stateStart = clock.getElapsedTime();
+  lastActive = performance.now();
+  if (s !== 'scanning') document.getElementById('scan').classList.remove('show');
+  shockFrom(s === 'thinking' ? null : 'camera');
+  const { morph, shape } = target;
+  Object.assign(target, STATES[s], { morph, shape });
+  STATES[s].cols.forEach((c, i) => tCols[i].set(c));
+  document.documentElement.style.setProperty('--c', STATES[s].cols[0]);
+  $('stateName').textContent = STATES[s].name;
+  $('stateHint').textContent = STATES[s].hint;
+  stateBtns.forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  log(STATES[s].name.toLowerCase() + ' mode');
+  if (s !== 'speaking' && s !== 'listening') $('caption').textContent = '';
+}
+
+// ---------- shockwaves, floating dust, hover ----------
+let shockStart = -99;
+const v3 = new THREE.Vector3();
+function shockFrom(dir) {
+  if (!particles) return;
+  if (dir === 'camera') v3.copy(camera.position);
+  else if (dir) v3.copy(dir);
+  else v3.randomDirection();
+  particles.worldToLocal(v3.add(particles.position));
+  U.uShockDir.value.copy(v3.normalize());
+  shockStart = clock.getElapsedTime();
+}
+
+let dust;
+function buildDust() {
+  const n = isSmall ? 1500 : 3500;
+  const pos = new Float32Array(n * 3), rnd = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    v3.randomDirection().multiplyScalar(1.4 + rand() ** 0.7 * 3.2);
+    pos.set([v3.x, v3.y, v3.z], i * 3);
+    rnd.set([rand(), 0.6 + rand() * 1.8], i * 2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aRand', new THREE.BufferAttribute(rnd, 2));
+  dust = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: U,
+    vertexShader: SNOISE + `
+      attribute vec2 aRand;
+      uniform float uTime, uPix, uSize, uFocus, uSpeed;
+      uniform vec3 uC1, uC2, uC3, uC4;
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float t = uTime * (0.15 + uSpeed * 0.1);
+        vec3 p = position;
+        p += 0.25 * vec3(snoise(p * 0.4 + vec3(t, 0.0, 0.0)), snoise(p * 0.4 + vec3(0.0, t, 9.0)), snoise(p * 0.4 + vec3(5.0, 0.0, t)));
+        float h = clamp(p.y * 0.2 + 0.5, 0.0, 1.0);
+        vCol = h > 0.5 ? mix(uC2, uC1, (h - 0.5) * 2.0) : mix(uC4, uC3, h * 2.0);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float blur = clamp(abs(-mv.z - uFocus) * 0.6, 0.0, 1.0);
+        vBlur = blur;
+        vA = (0.35 + 0.3 * sin(uTime * 1.3 + aRand.x * 50.0)) / (1.0 + blur * blur * 3.0);
+        gl_PointSize = max(1.0, uSize * 1.6 * aRand.y * uPix / -mv.z * (1.0 + blur * 4.0));
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA, vBlur;
+      void main(){
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float a = smoothstep(0.5, mix(0.05, 0.38, vBlur), d);
+        gl_FragColor = vec4(vCol * a * vA * 0.3, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  scene.add(dust);
+}
+
+// hover pushes the surface out, a tap sends a shockwave from that spot
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), hitSphere = new THREE.Sphere(new THREE.Vector3(), 1.05);
+let hovering = false, downAt = null;
+function pointerHit(e) {
+  const r = canvas.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  return ray.ray.intersectSphere(hitSphere, new THREE.Vector3());
+}
+canvas.addEventListener('pointermove', e => {
+  const hit = particles && pointerHit(e);
+  hovering = !!hit;
+  if (hit) U.uPointer.value.copy(particles.worldToLocal(hit).normalize());
+});
+canvas.addEventListener('pointerleave', () => { hovering = false; });
+canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
+  const hit = particles && pointerHit(e);
+  if (hit) { shockFrom(hit); log('surface touched'); }
+});
+
+// ---------- particle shapes: draw on a hidden canvas, particles fly to the lit pixels ----------
+const shapeCanvas = document.createElement('canvas');
+shapeCanvas.width = shapeCanvas.height = 256;
+const ICONS = {
+  hi(g) { g.font = '700 150px Oxanium, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Hi', 128, 136); },
+  nova(g) { g.font = '700 86px Oxanium, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('NOVA', 128, 132); },
+  folder(g) {
+    g.beginPath(); g.moveTo(40, 70); g.lineTo(100, 70); g.lineTo(118, 90); g.lineTo(216, 90); g.lineTo(216, 196); g.lineTo(40, 196); g.closePath(); g.stroke();
+    g.beginPath(); g.moveTo(40, 112); g.lineTo(216, 112); g.stroke();
+  },
+  battery(g) {
+    g.strokeRect(36, 82, 168, 92); g.fillRect(206, 110, 16, 36);
+    for (let i = 0; i < 4; i++) g.fillRect(52 + i * 38, 98, 28, 60);
+  },
+  camera(g) {
+    g.strokeRect(36, 84, 184, 116); g.strokeRect(96, 60, 64, 24);
+    g.beginPath(); g.arc(128, 142, 38, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(128, 142, 14, 0, Math.PI * 2); g.fill();
+  },
+  volume(g) {
+    g.beginPath(); g.moveTo(40, 104); g.lineTo(76, 104); g.lineTo(116, 68); g.lineTo(116, 188); g.lineTo(76, 152); g.lineTo(40, 152); g.closePath(); g.fill();
+    for (const r of [36, 62]) { g.beginPath(); g.arc(120, 128, r, -0.8, 0.8); g.stroke(); }
+  },
+};
+const SHAPE_ORDER = ['hi', 'folder', 'battery', 'camera', 'volume', 'nova'];
+let shapeTex = null, shapeName = '';
+function setShape(name) {
+  if (!gpu || !ICONS[name]) return;
+  const g = shapeCanvas.getContext('2d', { willReadFrequently: true });
+  g.clearRect(0, 0, 256, 256);
+  g.fillStyle = g.strokeStyle = '#fff';
+  g.lineWidth = 12; g.lineJoin = 'round'; g.lineCap = 'round';
+  ICONS[name](g);
+  const px = g.getImageData(0, 0, 256, 256).data, lit = [];
+  for (let i = 0; i < 256 * 256; i++) if (px[i * 4 + 3] > 128) lit.push(i);
+  if (!lit.length) return;
+  // the icon should face the viewer, so build it on the camera's plane in the particles' own space
+  const inv = particles.matrixWorld.clone().invert();
+  const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).transformDirection(inv);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).transformDirection(inv);
+  const fwd = new THREE.Vector3().crossVectors(right, up);
+  const d = shapeTex.image.data;
+  for (let i = 0; i < d.length / 4; i++) {
+    const k = lit[Math.floor(rand() * lit.length)];
+    const x = ((k % 256) + rand() - 128) / 256 * 2.5, y = -((Math.floor(k / 256)) + rand() - 128) / 256 * 2.5;
+    const z = (rand() - 0.5) * 0.06;
+    d[i * 4] = right.x * x + up.x * y + fwd.x * z;
+    d[i * 4 + 1] = right.y * x + up.y * y + fwd.y * z;
+    d[i * 4 + 2] = right.z * x + up.z * y + fwd.z * z;
+    d[i * 4 + 3] = 1;
+  }
+  shapeTex.needsUpdate = true;
+  U.uShapeN.value.copy(fwd);
+  target.shape = 1;
+  shapeName = name;
+  $('shape').textContent = 'Shape: ' + name;
+  $('shape').classList.add('on');
+  log('particles forming "' + name + '"');
+}
+function clearShape() {
+  if (!target.shape) return;
+  target.shape = 0;
+  shapeName = '';
+  $('shape').textContent = 'Shapes';
+  $('shape').classList.remove('on');
+}
+function nextShape() {
+  const i = SHAPE_ORDER.indexOf(shapeName);
+  if (i === SHAPE_ORDER.length - 1) clearShape();
+  else setShape(SHAPE_ORDER[i + 1]);
+}
+
+function setForm(brain) {
+  target.morph = brain ? 1 : 0;
+  $('form').textContent = brain ? 'Form: brain' : 'Form: sphere';
+  $('form').classList.toggle('on', brain);
+  log(brain ? 'reshaping into brain' : 'reshaping into sphere');
+}
+
+// ---------- assistant: chat, commands, real tasks ----------
+let demoTimers = [];
+const clearDemo = () => { demoTimers.forEach(clearTimeout); demoTimers = []; };
+const later = (ms, fn) => demoTimers.push(setTimeout(fn, ms));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const hhmm = (d = new Date()) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let runId = 0, askIdx = 0, lastLatency = 0;
+
+function typeCaption(text, ms) {
+  const el = $('caption'); let i = 0;
+  const step = Math.max(ms / text.length, 18);
+  const tick = () => { el.textContent = text.slice(0, ++i); if (i < text.length) demoTimers.push(setTimeout(tick, step)); };
+  tick();
+}
+
+// extra particle icons for the new tasks
+Object.assign(ICONS, {
+  clock(g) { g.beginPath(); g.arc(128, 128, 84, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(128, 128); g.lineTo(128, 74); g.moveTo(128, 128); g.lineTo(168, 150); g.stroke(); },
+  sun(g) {
+    g.beginPath(); g.arc(128, 128, 40, 0, Math.PI * 2); g.fill();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.beginPath(); g.moveTo(128 + Math.cos(a) * 62, 128 + Math.sin(a) * 62); g.lineTo(128 + Math.cos(a) * 92, 128 + Math.sin(a) * 92); g.stroke(); }
+  },
+  app(g) { g.strokeRect(40, 56, 176, 144); g.beginPath(); g.moveTo(40, 88); g.lineTo(216, 88); g.stroke(); g.fillRect(56, 66, 12, 12); g.fillRect(76, 66, 12, 12); },
+  note(g) { g.strokeRect(62, 40, 132, 176); for (let y = 84; y <= 172; y += 30) { g.beginPath(); g.moveTo(86, y); g.lineTo(170, y); g.stroke(); } },
+  lock(g) { g.strokeRect(58, 116, 140, 96); g.beginPath(); g.arc(128, 116, 42, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(128, 160, 10, 0, Math.PI * 2); g.fill(); },
+  search(g) { g.beginPath(); g.arc(112, 112, 56, 0, Math.PI * 2); g.stroke(); g.lineWidth = 20; g.beginPath(); g.moveTo(154, 154); g.lineTo(206, 206); g.stroke(); },
+  power(g) { g.beginPath(); g.arc(128, 136, 70, -Math.PI * 0.32, Math.PI * 1.32); g.stroke(); g.beginPath(); g.moveTo(128, 44); g.lineTo(128, 130); g.stroke(); },
+});
+
+// ---------- chat ----------
+const chat = $('chat');
+let history = store.get('nova-chat', []);
+function addMsg(who, text, actions, note, save = true) {
+  const li = document.createElement('li');
+  li.className = who;
+  const em = document.createElement('em');
+  em.textContent = (who === 'you' ? 'You' : 'Nova') + ' · ' + hhmm();
+  const p = document.createElement('p');
+  p.textContent = text;
+  li.append(em, p);
+  if (note) { const s = document.createElement('small'); s.textContent = note; li.append(s); }
+  if (actions) {
+    const row = document.createElement('div');
+    row.className = 'acts';
+    for (const [label, fn] of actions) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', () => { row.remove(); fn(); });
+      row.append(b);
+    }
+    li.append(row);
+  }
+  chat.append(li);
+  chat.scrollTop = chat.scrollHeight;
+  if (save) {
+    history.push({ who, text, at: Date.now() });
+    history = history.slice(-40);
+    store.set('nova-chat', history);
+  }
+}
+function restoreChat() {
+  chat.textContent = '';
+  for (const m of history) {
+    const li = document.createElement('li');
+    li.className = m.who;
+    const em = document.createElement('em');
+    em.textContent = (m.who === 'you' ? 'You' : 'Nova') + ' · ' + hhmm(new Date(m.at));
+    const p = document.createElement('p');
+    p.textContent = m.text;
+    li.append(em, p);
+    chat.append(li);
+  }
+  if (!history.length) addMsg('nova', 'Hi, I\'m Nova. Say "Nova" or type a command below. Tap the list icon to see everything I can do.');
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function toast(text) {
+  const d = document.createElement('div');
+  d.className = 'toast panel';
+  d.textContent = text;
+  $('toasts').append(d);
+  setTimeout(() => d.remove(), 4200);
+}
+
+function chime() {
+  try {
+    audio.ctx ||= new AudioContext();
+    const ctx = audio.ctx, now = ctx.currentTime;
+    [880, 1320, 1760].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0, now + i * 0.18);
+      g.gain.linearRampToValueAtTime(0.12, now + i * 0.18 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.5);
+      o.connect(g).connect(ctx.destination);
+      o.start(now + i * 0.18); o.stop(now + i * 0.18 + 0.55);
+    });
+  } catch {}
+}
+
+// ---------- spoken replies ----------
+let voiceOn = store.get('nova-voice', true);
+$('voiceOn').checked = voiceOn;
+$('voiceOn').addEventListener('change', e => { voiceOn = e.target.checked; store.set('nova-voice', voiceOn); if (!voiceOn) try { speechSynthesis.cancel(); } catch {} });
+function speakOut(text, done) {
+  if (!voiceOn || window.pywebview || !('speechSynthesis' in window)) return false;   // desktop app: Python speaks (Sonia)
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 1.02; u.pitch = 1.05;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(v => /aria|jenny|zira|samantha|libby|sonia|female/i.test(v.name) && /^en/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang));
+    if (v) u.voice = v;
+    u.onend = done; u.onerror = done;
+    speechSynthesis.speak(u);
+    return true;
+  } catch { return false; }
+}
+
+// one reply from Nova: speaking state, icon, chat, caption, voice
+function say(text, icon, extra = {}) {
+  const id = ++runId;
+  clearDemo();
+  setState('speaking', true);
+  if (icon) setShape(icon); else clearShape();
+  addMsg('nova', text, extra.actions, extra.note);
+  typeCaption(text, Math.min(2400, text.length * 40));
+  let ended = false;
+  const finish = () => {
+    if (ended || id !== runId) return;
+    ended = true;
+    if (extra.actions) { setState('idle', true); return; }   // keep the icon while waiting for a yes/no
+    clearShape();
+    setState('idle', true);
+  };
+  const spoke = speakOut(text, finish);
+  demoTimers.push(setTimeout(finish, spoke ? 15000 + text.length * 60 : 1800 + text.length * 55));
+}
+
+// ---------- the pretend PC (the desktop app replaces this with real calls) ----------
+const sys = { volume: store.get('nova-volume', 50), muted: false, battery: null, charging: null };
+navigator.getBattery?.().then(b => {
+  const upd = () => { sys.battery = Math.round(b.level * 100); sys.charging = b.charging; };
+  upd(); b.addEventListener('levelchange', upd); b.addEventListener('chargingchange', upd);
+}).catch(() => {});
+const setVolume = v => { sys.volume = Math.max(0, Math.min(100, Math.round(v))); sys.muted = false; store.set('nova-volume', sys.volume); };
+const PREVIEW = 'Preview only. The desktop app does the real action.';
+
+let timer = null;
+function startTimer(sec, label) {
+  stopTimer(true);
+  timer = { end: Date.now() + sec * 1000, label, id: setInterval(tickTimer, 250) };
+  $('timerPill').classList.add('show');
+  tickTimer();
+  log('timer · ' + label);
+}
+function tickTimer() {
+  if (!timer) return;
+  const left = Math.max(0, timer.end - Date.now()), s = Math.ceil(left / 1000);
+  $('timerText').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  if (!left) {
+    stopTimer(true);
+    chime();
+    toast('Timer finished');
+    say('Time\'s up. Your timer has finished.', 'clock');
+  }
+}
+function stopTimer(quiet) {
+  if (timer) clearInterval(timer.id);
+  timer = null;
+  $('timerPill').classList.remove('show');
+  if (!quiet) log('timer stopped');
+}
+
+function screenshotFlash() {
+  const f = $('flash');
+  f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+}
+
+let notes = store.get('nova-notes', []);
+const JOKES = [
+  'I told my computer I needed a break. It said no problem, it would go to sleep.',
+  'Why did the PC go to the doctor? It had a virus, but it was only a minor bug.',
+  'I would tell you a UDP joke, but you might not get it.',
+];
+const num = s => parseInt(s, 10);
+const APP_RE = /\b(?:open|launch|start)\s+(?:my\s+|the\s+)?(.+?)(?:\s+folder|\s+app)?$/;
+
+// each intent: a pattern and what to do. returns { text, icon, note?, action?, actions? }
+const intents = [
+  { re: /(timer|countdown|remind me in)\D*(\d+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)/, run: m => {
+      const n = num(m[2]), unit = m[3][0];
+      const sec = n * (unit === 'h' ? 3600 : unit === 'm' ? 60 : 1);
+      const label = `${n} ${unit === 'h' ? 'hour' : unit === 'm' ? 'minute' : 'second'}${n === 1 ? '' : 's'}`;
+      return { text: `Timer set for ${label}.`, icon: 'clock', action: () => startTimer(sec, label) };
+  } },
+  { re: /(stop|cancel) (the )?timer/, run: () => ({ text: timer ? 'Timer cancelled.' : 'There is no timer running.', icon: 'clock', action: () => stopTimer() }) },
+  { re: /\bwhat('?s| is) the time\b|\btime is it\b|^time$/, run: () => ({ text: `It's ${hhmm()}.`, icon: 'clock' }) },
+  { re: /\b(date|what day|today)\b/, run: () => ({ text: `Today is ${new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.`, icon: 'nova' }) },
+  { re: /\bbattery\b/, run: () => ({ icon: 'battery',
+      text: sys.battery == null ? 'I can\'t read the battery from this browser. The desktop app will report it.' :
+        `Battery is at ${sys.battery} percent${sys.charging ? ' and charging' : ''}.` }) },
+  { re: /\bunmute\b/, run: () => ({ text: `Sound is back on at ${sys.volume} percent.`, icon: 'volume', action: () => { sys.muted = false; } }) },
+  { re: /\bmute\b/, run: () => ({ text: 'Muted.', icon: 'volume', action: () => { sys.muted = true; } }) },
+  { re: /(volume|sound)\D*(\d{1,3})/, run: m => ({ text: `Volume set to ${Math.min(100, num(m[2]))} percent.`, icon: 'volume', action: () => setVolume(num(m[2])) }) },
+  { re: /(volume|sound).*\b(up|louder|increase|raise|higher)\b|\blouder\b/, run: () => ({ text: `Volume up to ${Math.min(100, sys.volume + 10)} percent.`, icon: 'volume', action: () => setVolume(sys.volume + 10) }) },
+  { re: /(volume|sound).*\b(down|lower|decrease|quieter|reduce)\b|\bquieter\b/, run: () => ({ text: `Volume down to ${Math.max(0, sys.volume - 10)} percent.`, icon: 'volume', action: () => setVolume(sys.volume - 10) }) },
+  { re: /brightness\D*(\d{1,3})/, run: m => {
+      const v = Math.max(40, Math.min(150, num(m[1])));
+      return { text: `Brightness set to ${num(m[1])} percent.`, icon: 'sun', action: () => setBrightness(v / 100) };
+  } },
+  { re: /brightness.*\b(up|increase|raise|brighter)\b|\bbrighter\b/, run: () => ({ text: 'A bit brighter.', icon: 'sun', action: () => setBrightness(brightness + 0.15) }) },
+  { re: /brightness.*\b(down|lower|decrease|dim)\b|\b(dimmer|dim the screen)\b/, run: () => ({ text: 'Dimmed a little.', icon: 'sun', action: () => setBrightness(brightness - 0.15) }) },
+  { re: /screen ?shot|capture (the )?screen/, run: () => ({ text: 'Screenshot taken.', icon: 'camera', note: PREVIEW, action: screenshotFlash }) },
+  { re: /\b(search|google|look up)\s+(for\s+)?(.+)/, run: m => ({ text: `Searching the web for ${m[3]}.`, icon: 'search', note: PREVIEW }) },
+  { re: /\bremember\s+(that\s+)?(.+)/, run: m => ({ text: `Okay, I'll remember that ${m[2]}.`, icon: 'note', action: () => { notes.push(m[2]); store.set('nova-notes', notes); } }) },
+  { re: /what.*remember|my notes|show (me )?notes|any notes/, run: () => ({ icon: 'note',
+      text: notes.length ? `You asked me to remember: ${notes.slice(-5).join('; ')}.` : 'You haven\'t asked me to remember anything yet.' }) },
+  { re: /forget (everything|all|my notes|notes)/, run: () => ({ text: 'Done, your notes are cleared.', icon: 'note', action: () => { notes = []; store.set('nova-notes', notes); } }) },
+  { re: /\block\b/, run: () => confirmStep('Do you want me to lock the PC?', 'lock', 'Locking the PC now.') },
+  { re: /shut ?down|power off|turn off (the )?(pc|computer|laptop)/, run: () => confirmStep('Shut down the computer? Unsaved work will be lost.', 'power', 'Shutting down.') },
+  { re: /\b(restart|reboot)\b/, run: () => confirmStep('Restart the computer now?', 'power', 'Restarting.') },
+  { re: /scan (my )?face|face (unlock|scan|id|check)|who am i|recogni[sz]e me/, run: () => ({ face: true, text: 'face' }) },
+  { re: /\b(cpu|ram|memory|system)\b|how('s| is) my (pc|computer)/, run: () => ({ icon: 'app',
+      text: `CPU is at ${Math.round(stats[0].v)} percent and memory at ${Math.round(stats[1].v)} percent. Everything looks healthy.`, note: 'Sample numbers in this preview.' }) },
+  { re: /\b(show|switch to|become|turn into) (the )?brain\b/, run: () => ({ text: 'Switching to brain form.', icon: null, action: () => setForm(true) }) },
+  { re: /\b(show|switch to|become|turn into) (the )?sphere\b/, run: () => ({ text: 'Back to the sphere.', icon: null, action: () => setForm(false) }) },
+  { re: /\bjoke\b/, run: () => ({ text: pick(JOKES), icon: 'hi' }) },
+  { re: /\b(help|what can you do|commands|features)\b/, run: () => ({ text: 'Here\'s what I can do. Tap any of them to try it.', icon: 'nova', action: () => openDrawer('tasks') }) },
+  { re: /\b(thanks|thank you|cheers)\b/, run: () => ({ text: pick(['You\'re welcome.', 'Any time.', 'Happy to help.']), icon: 'hi' }) },
+  { re: /\b(who are you|your name)\b/, run: () => ({ text: 'I\'m Nova, your personal assistant for this PC.', icon: 'nova' }) },
+  { re: /^(hi|hello|hey)\b|\bgood (morning|afternoon|evening)\b/, run: () => ({ text: pick(['Hi, I\'m here. What can I do for you?', 'Hello. Ready when you are.']), icon: 'hi' }) },
+  { re: APP_RE, run: m => {
+      const name = m[1].replace(/[.!?]+$/, '');
+      const folder = /download|document|picture|music|video|desktop/.test(name);
+      return { text: `Opening ${name}.`, icon: folder ? 'folder' : 'app', note: PREVIEW };
+  } },
+];
+function confirmStep(question, icon, done) {
+  return { text: question, icon, actions: [
+    ['Yes', () => say(done, icon, { note: PREVIEW })],
+    ['Cancel', () => say('Okay, cancelled.', null)],
+  ] };
+}
+function localIntent(text) {
+  const t = text.toLowerCase().replace(/^(nova|hey nova|ok nova)[,\s]+/, '').trim();
+  for (const it of intents) { const m = t.match(it.re); if (m) return it.run(m); }
+  return { text: 'Sorry, I didn\'t catch a task in that. Try "open downloads" or "set a timer for 1 minute".', icon: null };
+}
+
+async function runCommand(raw) {
+  const text = String(raw || '').trim();
+  if (!text) return;
+  const id = ++runId;
+  clearDemo(); clearShape();
+  try { speechSynthesis.cancel(); } catch {}
+  addMsg('you', text);
+  log('command · ' + text.slice(0, 36));
+  setState('thinking', true);
+  const t0 = performance.now();
+  let r = null;
+  // inside the desktop app, Python answers; in the browser we use the local intents
+  const api = window.pywebview?.api;
+  if (api?.handle_command) {
+    try { r = await api.handle_command(text); if (typeof r === 'string') r = { text: r }; }
+    catch { log('desktop bridge error'); }
+  }
+  if (!r || !r.text) r = localIntent(text);
+  await sleep(Math.max(0, 650 + Math.random() * 400 - (performance.now() - t0)));
+  if (id !== runId) return;
+  lastLatency = performance.now() - t0;
+  if (r.face) { faceScan(); return; }
+  try { r.action?.(); } catch {}
+  say(r.text, r.icon, r);
+}
+
+// "Say Nova": the wake word demo, it types a sample request as if you'd spoken it
+const demoLines = ['open my downloads folder', 'what time is it', 'set a timer for 10 seconds', 'turn the volume down',
+  'take a screenshot', 'remember that the meeting is at 5', 'what is the battery level', 'tell me a joke', 'hello'];
+function typeInto(input, text, ms) {
+  let i = 0;
+  const step = ms / text.length;
+  const tick = () => { input.value = text.slice(0, ++i); if (i < text.length) demoTimers.push(setTimeout(tick, step)); };
+  tick();
+}
+function sayNova() {
+  const id = ++runId;
+  clearDemo(); clearShape();
+  try { speechSynthesis.cancel(); } catch {}
+  setState('listening', true);
+  log('wake word "nova" · 0.97');
+  $('caption').textContent = 'Listening…';
+  const line = demoLines[askIdx++ % demoLines.length];
+  later(700, () => typeInto($('cmd'), line, 1100));
+  later(2300, () => { if (id === runId) { $('cmd').value = ''; runCommand(line); } });
+}
+
+// ---------- tasks drawer ----------
+const TASKS = [
+  ['Apps and files', ['Open my downloads folder', 'Open Chrome', 'Open Notepad', 'Open VS Code', 'Search for Python tutorials']],
+  ['System', ['Volume 30', 'Turn the volume up', 'Mute', 'Brightness 70', 'Take a screenshot', 'What is the battery level', 'How is my PC', 'Scan my face', 'Lock the PC', 'Shut down']],
+  ['Time', ['What time is it', 'What is the date today', 'Set a timer for 10 seconds', 'Set a timer for 5 minutes', 'Cancel the timer']],
+  ['Memory', ['Remember that my keys are in the drawer', 'What do you remember', 'Forget my notes']],
+  ['Fun and looks', ['Tell me a joke', 'Show the brain', 'Show the sphere', 'Hello']],
+];
+$('taskList').innerHTML = TASKS.map(([group, items]) =>
+  `<h4>${group}</h4><div class="chips">${items.map(t => `<button type="button" data-cmd="${t}">${t}</button>`).join('')}</div>`).join('');
+$('taskList').addEventListener('click', e => {
+  const b = e.target.closest('[data-cmd]');
+  if (!b) return;
+  closeDrawers();
+  runCommand(b.dataset.cmd);
+});
+function openDrawer(name) { closeDrawers(); $(name).classList.add('open'); }
+function closeDrawers() { document.querySelectorAll('.drawer.open').forEach(d => d.classList.remove('open')); }
+
+// ---------- system panel ----------
+const stats = [
+  { k: 'CPU', unit: '%', v: 12, get: () => ({ idle: 12, listening: 24, thinking: 63, speaking: 31, scanning: 48 })[state] },
+  { k: 'Memory', unit: '%', v: 46, get: () => 46 },
+  { k: 'Volume', unit: '%', v: 50, exact: true, get: () => sys.muted ? 0 : sys.volume },
+  { k: 'Battery', unit: '%', v: 0, exact: true, get: () => sys.battery },
+  { k: 'Wake confidence', unit: '%', v: 3, get: () => (state === 'listening' || state === 'thinking') ? 97 : 3 },
+  { k: 'Last response', unit: ' ms', v: 0, exact: true, max: 2000, get: () => lastLatency },
+];
+$('stats').innerHTML = stats.map((s, i) =>
+  `<div class="row"><span>${s.k}</span><b id="sv${i}">0</b></div><div class="meter"><span id="sm${i}"></span></div>`).join('');
+function updateStats() {
+  stats.forEach((s, i) => {
+    const goal = s.get();
+    if (goal == null) { $('sv' + i).textContent = 'n/a'; $('sm' + i).style.width = '0%'; return; }
+    s.v = s.exact ? goal : Math.max(0, Math.min(100, s.v + (goal - s.v) * 0.25 + (rand() - 0.5) * 3));
+    $('sv' + i).textContent = (i === 2 && sys.muted) ? 'muted' : Math.round(s.v) + s.unit;
+    $('sm' + i).style.width = Math.min(100, s.v / (s.max || 100) * 100).toFixed(1) + '%';
+  });
+}
+setInterval(updateStats, 250);
+
+function log(text) {
+  const li = document.createElement('li');
+  const em = document.createElement('em');
+  em.textContent = new Date().toTimeString().slice(0, 8);
+  li.append(em, text);
+  $('log').prepend(li);
+  while ($('log').children.length > 12) $('log').lastChild.remove();
+}
+
+// clock in the top bar
+function tickClock() {
+  const d = new Date();
+  $('clock').textContent = hhmm(d);
+  $('date').textContent = d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+
+// ---------- face scan (the real recognition + liveness lives in the Python app) ----------
+ICONS.face = g => {
+  g.beginPath(); g.ellipse(128, 124, 66, 84, 0, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(104, 112, 9, 0, Math.PI * 2); g.arc(152, 112, 9, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.moveTo(128, 120); g.lineTo(120, 150); g.lineTo(134, 150); g.stroke();
+  g.beginPath(); g.arc(128, 160, 24, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+};
+let scanId = 0;
+function faceScan(external = false) {
+  const id = scanId = ++runId;
+  clearDemo();
+  try { speechSynthesis.cancel(); } catch {}
+  setState('scanning', true);
+  setShape('face');
+  $('scan').classList.add('show');
+  $('caption').textContent = 'Looking for a face…';
+  log('face scan started');
+  if (external) return;   // wait for faceResult() from Python
+  later(1500, () => { if (id === runId) $('caption').textContent = 'Checking liveness…'; });
+  later(2900, () => { if (id === runId) faceResult(true, '', 'Preview only. No camera is used here.'); });
+}
+function faceResult(ok, name, note) {
+  $('scan').classList.remove('show');
+  log(ok ? 'face matched · liveness ok' : 'face not recognised');
+  if (ok) say(name ? `Welcome back, ${name}.` : 'Face recognised. Welcome back.', 'hi', { note });
+  else say('I don\'t recognise this face, so I\'ll stay locked.', 'lock', { note });
+}
+$('faceTest').addEventListener('click', () => { closeDrawers(); faceScan(); });
+
+// ---------- bridge for the Python desktop app (pywebview: window.evaluate_js("nova.say('Hi')")) ----------
+window.nova = {
+  listen: () => { clearDemo(); setState('listening', true); $('caption').textContent = 'Listening…'; },
+  think: () => setState('thinking', true),
+  idle: () => { clearShape(); setState('idle', true); },
+  say: (text, icon) => say(String(text), icon || null),
+  heard: text => addMsg('you', String(text)),
+  run: text => runCommand(text),
+  shape: name => name ? setShape(name) : clearShape(),
+  toast: text => toast(String(text)),
+  // face unlock: Python calls faceScan(true) when the camera starts, then faceResult(ok, name) with your model's answer
+  faceScan: () => faceScan(true),
+  faceResult: (ok, name) => faceResult(!!ok, name),
+  status: info => { if (info && typeof info === 'object') Object.assign(sys, info); },
+};
+
+// waveform: fake voice made of syllable bursts
+const wave = $('wave'), wctx = wave.getContext('2d');
+const bars = new Array(96).fill(0);
+let voiceLevel = 0;
+function fakeVoice(t) {
+  const syllable = Math.max(0, Math.sin(t * 9.0 + Math.sin(t * 2.3) * 2.0)) ** 0.7;
+  const phrase = 0.55 + 0.45 * Math.sin(t * 1.3);
+  return Math.min(1, syllable * phrase * (0.75 + rand() * 0.5));
+}
+function drawWave(t, color) {
+  const w = wave.clientWidth, h = wave.clientHeight, dpr = Math.min(devicePixelRatio, 2);
+  if (wave.width !== Math.round(w * dpr)) { wave.width = Math.round(w * dpr); wave.height = Math.round(h * dpr); }
+  const talking = state === 'speaking' || (state === 'listening' && t - stateStart > 0.4);
+  voiceLevel = audio.on ? audio.level : talking ? fakeVoice(t) : 0.03 + 0.02 * Math.sin(t * 2);
+  bars.push(voiceLevel); bars.shift();
+  wctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  wctx.clearRect(0, 0, w, h);
+  const bw = w / bars.length;
+  wctx.fillStyle = color;
+  wctx.shadowColor = color; wctx.shadowBlur = 8;
+  bars.forEach((v, i) => {
+    const edge = Math.sin((i / (bars.length - 1)) * Math.PI);
+    const bh = Math.max(2, v * h * 0.9 * edge);
+    wctx.fillRect(i * bw + bw * 0.25, (h - bh) / 2, bw * 0.5, bh);
+  });
+}
+
+
+// ---------- play your own audio file and let the sphere react to it ----------
+const audio = { on: false, level: 0, bass: 0, mid: 0, high: 0, el: null, ctx: null, an: null, data: null };
+const fileIn = document.createElement('input');
+fileIn.type = 'file'; fileIn.accept = 'audio/*';
+$('music').addEventListener('click', () => { if (audio.on) stopAudio(); else fileIn.click(); });
+fileIn.addEventListener('change', async () => {
+  const f = fileIn.files[0];
+  if (!f) return;
+  try {
+    stopAudio();
+    audio.ctx ||= new AudioContext();
+    await audio.ctx.resume();
+    const el = new Audio(URL.createObjectURL(f));
+    audio.el = el;
+    const src = audio.ctx.createMediaElementSource(el);
+    audio.an = audio.ctx.createAnalyser();
+    audio.an.fftSize = 512;
+    audio.an.smoothingTimeConstant = 0.75;
+    audio.data = new Uint8Array(audio.an.frequencyBinCount);
+    src.connect(audio.an);
+    audio.an.connect(audio.ctx.destination);
+    el.addEventListener('ended', stopAudio);
+    await el.play();
+    audio.on = true;
+    clearDemo();
+    setState('speaking', true);
+    $('music').textContent = 'Stop audio';
+    $('music').classList.add('on');
+    $('caption').textContent = 'Reacting to: ' + f.name;
+    log('audio file playing');
+  } catch (e) {
+    log('could not play that file');
+  }
+  fileIn.value = '';
+});
+function stopAudio() {
+  if (audio.el) { audio.el.pause(); URL.revokeObjectURL(audio.el.src); audio.el = null; }
+  if (!audio.on) return;
+  audio.on = false;
+  $('music').textContent = 'Play your audio';
+  $('music').classList.remove('on');
+  setState('idle', true);
+}
+function readAudio() {
+  if (!audio.on) return;
+  audio.an.getByteFrequencyData(audio.data);
+  const avg = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += audio.data[i]; return s / (b - a) / 255; };
+  audio.bass = avg(1, 8); audio.mid = avg(8, 48); audio.high = avg(48, 160);
+  audio.level = Math.min(1, audio.bass * 0.6 + audio.mid * 0.7 + audio.high * 0.5);
+}
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  floor.getRenderTarget().setSize(Math.round(w * 0.5 * renderer.getPixelRatio()), Math.round(h * 0.5 * renderer.getPixelRatio()));
+  camera.aspect = w / h;
+  camera.fov = w / h < 0.8 ? 54 : 36;
+  camera.updateProjectionMatrix();
+  // world size -> pixels, so points keep the same look at any screen size
+  U.uPix.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  U.uSize.value = isSmall ? 0.011 : 0.0075;
+}
+addEventListener('resize', resize);
+
+// ---------- power saver: Nova runs all day, so when nobody is using it the screen slows right down ----------
+let ecoOn = store.get('nova-eco', true), eco = false, lastActive = performance.now(), lastDraw = 0;
+const ECO_AFTER = 60000, ECO_FPS = 15;
+$('ecoOn').checked = ecoOn;
+$('ecoOn').addEventListener('change', e => { ecoOn = e.target.checked; store.set('nova-eco', ecoOn); wakeUp(); });
+function wakeUp() { lastActive = performance.now(); }
+['pointermove', 'pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, wakeUp, { passive: true }));
+function checkEco(now) {
+  const want = ecoOn && state === 'idle' && !audio.on && !timer && now - lastActive > ECO_AFTER;
+  if (want === eco) return;
+  eco = want;
+  renderer.setPixelRatio(eco ? 1 : QUALITY[quality].pr);
+  composer.setPixelRatio(eco ? 1 : QUALITY[quality].pr);
+  resize();
+  log(eco ? 'power saver on' : 'power saver off');
+}
+
+function frame() {
+  const now = performance.now();
+  checkEco(now);
+  if (eco && now - lastDraw < 1000 / ECO_FPS) { requestAnimationFrame(frame); return; }
+  lastDraw = now;
+  const dt = Math.min(clock.getDelta(), eco ? 0.07 : 0.05), t = clock.getElapsedTime();
+  const k = 1 - Math.exp(-dt * 2.5);
+  for (const key in cur) cur[key] += (target[key] - cur[key]) * (key === 'morph' ? k * 0.7 : k);
+  [U.uC1, U.uC2, U.uC3, U.uC4].forEach((u, i) => u.value.lerp(tCols[i], k));
+
+  U.uTime.value = t;
+  fx.uniforms.uTime.value = t;
+  U.uWave.value = cur.wave * (1 + (state === 'idle' ? 0.25 * Math.sin(t * 1.1) : 0));
+  U.uSpeed.value = calm ? cur.speed * 0.4 : cur.speed;
+  readAudio();
+  U.uSpark.value = cur.spark + (audio.on ? audio.high * 1.5 : 0);
+  U.uMid.value += ((audio.on ? audio.mid : 0) - U.uMid.value) * 0.3;
+  // ease the morph so it feels like the particles fly rather than slide
+  const m = cur.morph;
+  U.uMorph.value = m * m * (3 - 2 * m);
+  const sh = cur.shape;
+  U.uShape.value = sh * sh * (3 - 2 * sh);
+  const talking = audio.on ? audio.bass * 1.8 + audio.mid * 0.4 : state === 'speaking' ? voiceLevel * 1.4 : state === 'listening' ? voiceLevel * 0.6 : 0;
+  U.uAmp.value += (talking - U.uAmp.value) * 0.35;
+
+  orbMat.uniforms.uOrb.value = cur.orb * (1 - U.uMorph.value);
+  // the gas and glass only make sense around the sphere, so they fade for brain and icon forms
+  const sphereness = (1 - U.uMorph.value) * (1 - U.uShape.value);
+  nebula.visible = QUALITY[quality].neb && !eco && sphereness > 0.02;
+  nebMat.uniforms.uNeb.value = sphereness * cur.orb * brightness;
+  glass.visible = sphereness > 0.02;
+  glassMat.uniforms.uGlass.value = sphereness * brightness;
+
+  // orbit ring speed follows the state; integrate so changing speed never jumps
+  ringT += dt * ({ idle: 0.5, listening: 0.9, thinking: 2.6, speaking: 1.1, scanning: 0.3 }[state] || 0.5);
+  if (ringMat) { ringMat.uniforms.uRingT.value = ringT; ringMat.uniforms.uRing.value = sphereness * brightness; }
+  ring.visible = sphereness > 0.02;
+  // plasma arcs while thinking
+  const arcOn = cur.spark > 0.5 && sphereness > 0.5 && !calm;
+  arcTimer -= dt;
+  if (arcOn && arcTimer <= 0) { regenArcs(); arcTimer = 0.06 + rand() * 0.08; }
+  arcMat.opacity = arcOn ? (0.25 + rand() * 0.45) * brightness : arcMat.opacity * 0.8;
+  arcMat.color.copy(U.uC1.value).lerp(new THREE.Color(1, 1, 1), 0.5);
+  arcs.visible = arcMat.opacity > 0.01;
+  // sound rings on loud syllables
+  waveCool -= dt;
+  const lvl = U.uAmp.value;
+  if (state === 'speaking' && lvl > 0.55 && lastLevel <= 0.55 && waveCool <= 0 && sphereness > 0.5) { spawnWave(); waveCool = 0.22; }
+  lastLevel = lvl;
+  for (const w of waves) {
+    if (!w.visible) continue;
+    const a = (w.userData.age += dt);
+    w.scale.setScalar(1.15 + a * 1.4);
+    w.material.opacity = Math.max(0, 1 - a / 1.4) * 0.8 * brightness;
+    w.material.color.copy(U.uC2.value).lerp(new THREE.Color(1, 1, 1), 0.3);
+    if (a > 1.4) w.visible = false;
+  }
+  plexus.visible = U.uMorph.value < 0.95;
+  plexus.children.forEach(c => { c.material.opacity = (c.isLineSegments ? 0.1 + cur.spark * 0.12 : 0.6) * (1 - U.uMorph.value); });
+  bloom.strength = (cur.bloom * 0.5 + U.uAmp.value * 0.2) * brightness;
+  renderer.toneMappingExposure = 0.75 * brightness;
+
+  U.uShockT.value = t - shockStart;
+  U.uPointerAmt.value += ((hovering ? 1 : 0) * (1 - U.uMorph.value) - U.uPointerAmt.value) * 0.08;
+  U.uFlow.value = calm ? 0.3 : cur.speed * 0.9 + 0.4;
+  U.uFocus.value = camera.position.length() - 0.55;
+  trails.uniforms.damp.value = calm ? 0 : (state === 'thinking' ? 0.8 : 0.72);
+  const spin = dt * cur.spin * (calm ? 0.3 : 1) * (1 - U.uShape.value);
+  if (dust) dust.rotation.y += spin * 0.25;
+  if (particles) particles.rotation.y += spin;
+  orb.rotation.y += spin;
+  nebula.rotation.y += spin;
+  plexus.rotation.y -= spin * 0.6;
+  plexus.rotation.x += spin * 0.3;
+
+  stepSim(dt);
+  core.material.color.copy(U.uC2.value);
+  core.material.opacity = (0.16 + U.uAmp.value * 0.2 + cur.spark * 0.05) * (1 - U.uMorph.value * 0.7);
+  fx.uniforms.uFlare.value = brightness;
+  // where the sphere is on screen, for the light rays
+  v3.set(0, 0, 0).project(camera);
+  fx.uniforms.uLight.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
+  floor.material.uniforms.uGlow.value.copy(U.uC2.value);
+  floor.material.uniforms.uStrength.value = brightness * (0.8 + U.uAmp.value * 0.4);
+  if (!calm) controls.target.set(Math.sin(t * 0.31) * 0.03, Math.cos(t * 0.23) * 0.025, 0);
+  drawWave(t, '#' + U.uC1.value.clone().convertLinearToSRGB().getHexString());
+  controls.update();
+  composer.render();
+  requestAnimationFrame(frame);
+}
+
+// ---------- wire up ----------
+let brightness = 1;
+try { brightness = +(localStorage.getItem('nova-bright') || 100) / 100; } catch {}
+$('bright').value = Math.round(brightness * 100);
+function setBrightness(v) {
+  brightness = Math.max(0.4, Math.min(1.5, v));
+  $('bright').value = Math.round(brightness * 100);
+  try { localStorage.setItem('nova-bright', Math.round(brightness * 100)); } catch {}
+}
+$('bright').addEventListener('input', e => setBrightness(e.target.value / 100));
+$('cmdForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const v = $('cmd').value;
+  $('cmd').value = '';
+  runCommand(v);
+});
+$('tasksBtn').addEventListener('click', () => openDrawer('tasks'));
+$('settingsBtn').addEventListener('click', () => openDrawer('settings'));
+$('tasksClose').addEventListener('click', closeDrawers);
+$('settingsClose').addEventListener('click', closeDrawers);
+$('timerStop').addEventListener('click', () => { stopTimer(); toast('Timer stopped'); });
+$('clearChat').addEventListener('click', () => { history = []; store.set('nova-chat', history); restoreChat(); toast('Chat cleared'); });
+$('clearNotes').addEventListener('click', () => { notes = []; store.set('nova-notes', notes); toast('Notes forgotten'); });
+stateBtns.forEach(b => b.addEventListener('click', () => setState(b.dataset.s)));
+$('nova').addEventListener('click', sayNova);
+$('form').addEventListener('click', () => setForm(target.morph < 0.5));
+$('shape').addEventListener('click', nextShape);
+$('quality').addEventListener('click', () => {
+  const order = isSmall ? ['medium', 'low', 'high'] : ['ultra', 'high', 'medium', 'low'];
+  setQuality(order[(order.indexOf(quality) + 1) % order.length]);
+  log('quality set to ' + quality);
+});
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDrawers(); return; }
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === '/') { e.preventDefault(); $('cmd').focus(); return; }
+  if (e.target.tagName === 'BUTTON' && e.code === 'Space') return;
+  const map = { Digit1: 'idle', Digit2: 'listening', Digit3: 'thinking', Digit4: 'speaking' };
+  if (map[e.code]) setState(map[e.code]);
+  if (e.code === 'KeyB') setForm(target.morph < 0.5);
+  if (e.code === 'KeyS') nextShape();
+  if (e.code === 'Space') { e.preventDefault(); sayNova(); }
+});
+
+// build after the loading text has had a chance to paint
+setTimeout(() => {
+  try {
+    let made;
+    try { made = buildSim() + ' simulated particles'; }
+    catch (e) { console.warn('GPU sim not available, using the simple version', e); gpu = null; buildParticles(); made = COUNT + ' particles'; }
+    buildPlexus();
+    buildDust();
+    buildRing();
+    setQuality(quality);
+    log('particle core online · ' + made);
+    restoreChat();
+    loading.classList.add('done');
+    frame();
+  } catch (err) {
+    loading.textContent = 'Could not start WebGL here: ' + err.message;
+  }
+}, 60);
+</script>
+</body>
+</html>

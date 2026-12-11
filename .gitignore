@@ -1,0 +1,23 @@
+# python / editors
+venv/
+__pycache__/
+.ipynb_checkpoints/
+.vscode/
+.env
+
+# everything personal or big stays on my PC:
+# voice recordings, face photos, datasets, logs, reminders, trained models
+data/
+models/
+*.wav
+*.npz
+*.npy
+*.log
+
+# installer build output (lives in %USERPROFILE%\NovaBuild anyway)
+dist/
+installer/
+build/work/
+
+# my working notes - too personal / messy for the repo
+PROJECT_NOTES.md

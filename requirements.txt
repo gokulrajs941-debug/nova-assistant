@@ -1,0 +1,51 @@
+# phase 1 - audio basics (more gets added as we go)
+numpy
+matplotlib
+sounddevice
+soundfile
+librosa
+ipykernel
+
+# phase 1b - neural VAD
+torch
+silero-vad
+
+# phase 2 - wake word data
+requests
+
+# phase 2b - wake word model (keras installed with --no-deps: h5py has no py3.15 wheel)
+keras
+absl-py
+ml_dtypes
+namex
+optree
+rich
+scikit-learn
+
+# phase 3 - speech to text (faster-whisper fails to build "av" on py3.15, using transformers Whisper)
+transformers
+
+# actions (07)
+psutil
+pycaw
+comtypes
+screen-brightness-control
+rapidfuzz
+
+# text to speech (08)
+edge-tts
+
+# face (09)
+opencv-python
+mediapipe
+
+# face recognition (10) - install both with --no-deps (pins are for old torch)
+# pip install --no-deps torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+# pip install --no-deps facenet-pytorch
+
+# GPU (RTX 4050) - CUDA build of torch, instead of the CPU one
+# pip install --no-deps --force-reinstall torch==2.15.0+cu132 torchvision==0.29.2+cu132 --index-url https://download.pytorch.org/whl/cu132
+pywebview
+pyinstaller
+bitsandbytes
+accelerate

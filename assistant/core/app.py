@@ -1,0 +1,358 @@
+"""Nova, all the pieces joined up (12).
+
+    mic -> wake word CNN (CPU, every 100 ms) -> Whisper double-check "did I really hear Nova?"
+        -> beep -> record the command (Silero VAD) -> Whisper (GPU) -> intent + slots
+        -> action -> spoken reply
+
+    nova = Nova()
+    nova.run()                    # the mic loop, Ctrl+C to stop
+    nova.handle_text("open chrome")   # skip the audio part (typing, tests)
+
+Things around the edges:
+- "are you sure?" tasks (shutdown, empty bin, email...) wait for a yes / no as the next command
+- reminders and timers that come due get spoken (and a toast)
+- the wake word is ignored while Nova is talking, so it doesn't wake itself up
+- if face lock is on, risky tasks need my face (blink + turn) first
+- on_event(kind, data) is for the hologram UI later: state / heard / reply
+"""
+import re
+import time
+import queue
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from assistant import config
+
+SR = 16000
+CHUNK = 1600                 # 100 ms, what the wake word detector wants
+
+ONLY_NOVA = re.compile(r"^(\W*(hey\s+)?(nova|no\s?va|no\s?wa|norwa|noah)\W*)+$", re.I)
+YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|go ahead|do it|confirm|please do)\b")
+NO = re.compile(r"\b(no|nope|cancel|stop|don't|do not|never mind|leave it)\b")
+
+
+def beep(freq=880, sec=0.12):
+    import sounddevice as sd
+    t = np.arange(int(sec * SR)) / SR
+    sd.play((0.2 * np.sin(2 * np.pi * freq * t)).astype(np.float32), SR)
+
+
+class VadFeeder:
+    """mic chunks are 1600 samples, silero wants exactly 512 - keeps the leftover"""
+    def __init__(self, vad):
+        self.vad, self.left = vad, np.zeros(0, dtype=np.float32)
+
+    def push(self, x):
+        self.left = np.concatenate([self.left, x])
+        while len(self.left) >= 512:
+            clip = self.vad.push(self.left[:512])
+            self.left = self.left[512:]
+            if clip is not None:
+                return clip
+        return None
+
+
+# "register / save / learn / add my face" - Whisper also wrote "restore" / "resture" for register
+FACE_REGISTER = re.compile(r"\b(register|registered|restore|resture|resistor|save|learn|add|enroll|remember)\b.{0,20}\bface\b", re.I)
+
+
+class Nova:
+    def __init__(self, speak=True, on_event=None, log=print):
+        from assistant.asr.transcriber import Transcriber, strip_wake_word
+        from assistant.wake_word.detector import WakeWordDetector
+        from assistant.wake_word.verify import WhisperCheck
+        from assistant.nlu.intent import IntentClassifier
+        from assistant.nlu.slots import SlotTagger
+        from assistant.tts.speaker import Speaker
+        from assistant.actions import run
+        from assistant.actions import productivity, face
+
+        self.log = self.tee(log)     # print + a log file per day (data/user/logs), so a run can be checked later
+        self.on_event = on_event or (lambda kind, data: None)
+        t = time.time()
+        self.asr = Transcriber()
+        self.strip = strip_wake_word
+        self.checker = WhisperCheck(asr=self.asr.asr)       # same Whisper, loaded once
+        self.wake = WakeWordDetector()
+        self.nlu, self.slots = IntentClassifier(), SlotTagger()
+        self.speaker = Speaker() if speak else None
+        self.run_action = run
+        self.pending = None           # (intent, text, slots) waiting for a yes / no
+        self.retried = False          # already gave one extra listen after a lone "Nova"
+        from assistant.core.learning import Learning
+        self.learn = Learning()       # mistakes + my corrections, for the weekly retrain
+        self.last_heard = None        # what I said last time, in case I correct it
+        self.asking = None            # (intent, text) when a task asked me something ("how long?")
+        from assistant import config
+        from assistant.nlu.brain import Brain
+        self.brain = Brain(log=self.log) if getattr(config, "USE_BRAIN", False) else None   # loads on first use
+        self.history = []             # (heard, intent, reply) - handy for testing
+
+        face.SAY = self.say
+        self.face = face
+        self.scheduler = productivity.Scheduler(on_due=self.reminder_due)
+        self.notify = productivity.notify
+        self.log(f"Nova ready in {time.time() - t:.1f} s | whisper {self.asr.name} on {self.asr.device}")
+
+    # ---- talking ----
+    @staticmethod
+    def tee(log):
+        from assistant.paths import USER
+        folder = USER / "logs"
+        folder.mkdir(parents=True, exist_ok=True)
+        def both(text):
+            log(text)
+            try:
+                with open(folder / time.strftime("nova_%Y-%m-%d.log"), "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%H:%M:%S ") + str(text) + "\n")
+            except OSError:
+                pass
+        return both
+
+    def say(self, text):
+        self.log(f"Nova: {text}")
+        self.on_event("reply", text)
+        if self.speaker:
+            self.on_event("state", "speaking")
+            self.speaker.say(text, wait=True)
+        self.on_event("state", "idle")
+
+    def reminder_due(self, item):
+        what = "Timer's done" if item.get("kind") == "timer" else "Reminder"
+        self.notify("Nova", item["text"])
+        self.say(f"{what}: {item['text']}" if item["text"] else what)
+
+    # ---- the brain part, text in -> reply out ----
+    def handle_text(self, text):
+        """text in -> reply said out loud (and returned)"""
+        reply = self.think(text)
+        if reply:
+            self.say(reply)
+        return reply
+
+    def think(self, text):
+        """text in -> reply out, nothing spoken (the UI's typed commands use this directly)"""
+        text = self.strip(text.strip())
+        if not text:
+            return None
+        self.log(f"You:  {text}")
+        self.on_event("heard", text)
+        self.on_event("state", "thinking")
+
+        if self.pending:                      # last thing I said was "are you sure?"
+            intent, old_text, slots = self.pending
+            self.pending = None
+            low = text.lower()
+            if YES.search(low) and not NO.search(low):
+                reply = self.do(intent, old_text, slots, confirmed=True)
+            else:
+                reply = "Okay, I won't."
+            self.history.append((text, f"confirm:{intent}", reply))
+            return reply
+
+        if self.asking:                      # answer to "how long should the timer be?"
+            intent, old = self.asking
+            self.asking = None
+            if self.nlu(text)[0] in ("unknown", intent):
+                self.log(f"      (answer to the question, so: {old} {text})")
+                return self.think(f"{old} {text}")
+
+        fix = self.learn.correction(text)
+        if fix and self.last_heard:          # "no, I meant open chrome"
+            intent, conf = self.nlu(fix)
+            if intent != "unknown":
+                slots = self.slots(fix, intent)
+                self.learn.save_fix(self.last_heard, intent, slots)
+                self.log(f"      fix: {self.last_heard!r} should have been {intent}")
+                self.last_heard = None
+                reply = self.do(intent, fix, slots)
+                self.history.append((text, f"fix:{intent}", reply))
+                return f"Got it, I'll remember that. {reply}"
+
+        intent, conf = self.nlu(text)
+        if FACE_REGISTER.search(text):     # the intent model mixes "register my face" up with who_am_i (11 Dec)
+            intent, conf = "register_face", 1.0
+        slots = self.slots(text, intent) if intent != "unknown" else {}
+        self.log(f"      -> {intent} ({conf:.2f}) {slots}")
+        self.last_heard = text
+        if intent == "unknown":
+            self.learn.save_unknown(text, *self.nlu.best(text))
+            reply = self.ask_brain(text) or "Sorry, I didn't get that."
+        else:
+            reply = self.do(intent, text, slots)
+            if intent == "chat" and reply == "I'm here.":      # no ready-made answer -> let the brain talk
+                reply = self.ask_brain(text) or reply
+            if reply.endswith("?") and not self.pending:
+                self.asking = (intent, text)     # the task wants more info, next thing I say is the answer
+        self.history.append((text, intent, reply))
+        return reply
+
+    def do(self, intent, text, slots, confirmed=False):
+        if intent in config.FACE_CHECK_FOR and self.face_lock_on() and not confirmed:
+            name, why = self.face_verify()
+            if not name:
+                return "I need to see your face for that, and I couldn't verify you."
+        reply, ask = self.run_action(intent, text, slots, confirmed=confirmed)
+        if ask:
+            self.pending = (intent, text, slots)
+        return reply
+
+    # ---- face ----
+    def face_lock_on(self):
+        from assistant.actions.productivity import load
+        return load("settings", {}).get("face_lock", False)
+
+    def face_verify(self):
+        from assistant.face.guard import verify
+        self.on_event("state", "face_scan")
+        name, why = verify(self.face.camera(), on_prompt=self.say)
+        self.on_event("face", {"name": name, "why": why})
+        return name, why
+
+    # ---- audio ----
+    def ask_brain(self, text):
+        """the small language model, for things the intent model doesn't know. None if it can't run"""
+        if self.brain is None:
+            return None
+        kind, out = self.brain.ask(text)
+        if kind is None:
+            if not getattr(self, "told_no_room", False):     # say it once, not every time
+                self.told_no_room = True
+                return "I didn't get that, and my brain can't load right now because the graphics card is full. Closing other apps helps."
+            return None
+        self.log(f"      brain {self.brain.last_time:.1f} s: {kind} {out!r}")
+        if kind == "do":                       # it rewrote my request as a plain command
+            intent, conf = self.nlu(out)
+            if intent == "unknown" and " and " in out:       # "open spotify and play a song" -> do the first part
+                out = out.split(" and ")[0]
+                intent, conf = self.nlu(out)
+            if intent not in ("unknown", "chat"):
+                slots = self.slots(out, intent)
+                self.log(f"      -> {intent} ({conf:.2f}) {slots}")
+                if intent in ("brightness", "volume"):     # keep my own words for the up/down words: "dark" -> brighter
+                    out = f"{out} ({text})"
+                return self.do(intent, out, slots)
+            return None
+        return out if kind == "say" else None
+
+    def start(self):
+        """background bits: reminders, and face lock if it was on last time"""
+        self.scheduler.start()
+        if self.learn.retrain_due():
+            threading.Thread(target=self.weekly_retrain, daemon=True).start()
+        if self.face_lock_on():
+            self.face.face_lock("turn on face lock", {"onoff": "on"})
+
+    def weekly_retrain(self):
+        result = self.learn.retrain(log=self.log)
+        self.log(f"weekly retrain: {result}")
+        if result == "kept the new model":
+            from assistant.nlu.intent import IntentClassifier
+            self.nlu = IntentClassifier()
+
+    def stop(self):
+        self.scheduler.stop()
+        if self.face._state.get("guard"):
+            self.face._state["guard"].stop()
+        if self.speaker:
+            self.speaker.stop()
+
+    def listen(self, chunks, realtime=True):
+        """the main loop over 100 ms audio chunks (from the mic, or from a file when testing).
+        returns when chunks runs out"""
+        from assistant.audio.vad import VoiceDetector
+        audio, state, pending, feeder, cmd_start = [], "wake", None, None, 0
+        quiet_until, n = 0, 0
+        new_feeder = lambda: VadFeeder(VoiceDetector(warmup=0, hangover=0.8, max_len=10))
+        for x in chunks:
+            audio.append(x)
+            audio = audio[-100:]                       # last 10 s is plenty
+            n += len(x)
+
+            if self.speaker and self.speaker.speaking:
+                quiet_until = n + int(0.5 * SR)       # don't wake myself up
+                continue
+            if n < quiet_until:
+                continue
+
+            if state == "wake":
+                if self.wake.push(x) and pending is None:
+                    pending = (n + self.checker.delay, n)
+                if pending and n >= pending[0]:
+                    ok, heard = self.checker.check(np.concatenate(audio[-30:]))
+                    if not ok:
+                        self.log(f"[{n / SR:6.1f} s] (wake word fired, Whisper heard {heard[:30]!r} - ignored)")
+                        self.learn.save_wake(np.concatenate(audio[-30:])[-int(2.5 * SR):], SR, heard)
+                    if ok:
+                        if realtime:
+                            beep()
+                        self.on_event("state", "listening")
+                        self.log(f"[{n / SR:6.1f} s] Nova -> listening")
+                        feeder = new_feeder()
+                        since = np.concatenate(audio)
+                        since = since[len(since) - (n - pending[1]) + int(0.3 * SR):]   # 0.3 s after the fire
+                        clip = feeder.push(since)
+                        state, cmd_start = "command", n
+                        if clip is not None:
+                            state = self.command(clip)
+                    pending = None
+                if state == "confirm":
+                    feeder, state, cmd_start = new_feeder(), "command", n
+
+            elif state == "command":
+                clip = feeder.push(x)
+                if clip is not None:
+                    state = self.command(clip)
+                    if state == "confirm":                 # listen for the yes / no right away
+                        feeder, state, cmd_start = new_feeder(), "command", n
+                elif n - cmd_start > 6 * SR and not feeder.vad.speaking:
+                    self.log("      (no command heard)")
+                    self.on_event("state", "idle")
+                    state = "wake"
+        return self.history
+
+    def command(self, clip):
+        self.on_event("state", "thinking")
+        text = self.asr(clip)
+        self.log(f"      whisper {self.asr.last_time:.2f} s")
+        rest = self.strip(text)
+        # one odd word that isn't a command ("nouveau", "Noro") is a mis-heard Nova too
+        lone_word = len(rest.split()) == 1 and self.nlu(rest)[0] == "unknown"
+        if not rest or ONLY_NOVA.match(text) or lone_word:
+            # just "Nova" again (I said it twice, or paused) - keep listening once more.
+            # (Whisper sometimes hallucinates "NOVA, NOVA, NOVA..." on noise, same thing)
+            if self.retried:
+                self.log(f"      (only heard {text[:30]!r}, giving up)")
+                self.retried = False
+                self.on_event("state", "idle")
+                return "wake"
+            self.log(f"      (only heard {text[:30]!r}, still listening)")
+            self.retried = True
+            return "confirm"
+        self.retried = False
+        self.handle_text(text)
+        # a yes / no is expected straight after "are you sure?", no need to say Nova again
+        return "confirm" if self.pending else "wake"
+
+    def mic(self):
+        import sounddevice as sd
+        q = queue.Queue()
+
+        def callback(indata, frames, t, status):
+            q.put(indata[:, 0].copy())
+
+        with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=CHUNK, callback=callback):
+            while True:
+                yield q.get()
+
+    def run(self):
+        self.start()
+        self.say("Hi, I'm listening.")
+        try:
+            self.listen(self.mic())
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop()

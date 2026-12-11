@@ -1,0 +1,177 @@
+"""Camera jobs for Nova (11): "who am I", registering a face, and lock-when-I-leave.
+
+    cam = Camera()
+    name, why = verify(cam)                 # ("gokul", "ok") / (None, "photo?") ...
+    crops = grab_faces(cam, 20)             # for Recognizer.enroll()
+
+    guard = FaceGuard(cam, on_lock=lock, on_stranger=alert)
+    guard.start()                           # checks once a second in the background
+    guard.stop()
+
+One Camera object is shared, with a lock, so the guard and "who am I" don't fight over the webcam.
+"""
+import time
+import threading
+from pathlib import Path
+
+import cv2
+
+from .detector import FaceFinder
+from .recognizer import Recognizer
+from .liveness import FaceMesh, Challenge
+
+ROOT = Path(__file__).resolve().parents[2]
+from assistant.paths import USER
+INTRUDER_DIR = USER / "intruders"
+
+
+class Camera:
+    def __init__(self, index=0):
+        self.index = index
+        self.cam = None
+        self.lock = threading.Lock()
+
+    def read(self):
+        with self.lock:
+            if self.cam is None:
+                self.cam = cv2.VideoCapture(self.index, cv2.CAP_DSHOW)
+                self.cam.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                self.cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+                for _ in range(5):          # first frames are dark while it adjusts
+                    self.cam.read()
+            ok, frame = self.cam.read()
+            return frame if ok else None
+
+    def close(self):
+        with self.lock:
+            if self.cam is not None:
+                self.cam.release()
+                self.cam = None
+
+
+# loaded once, the first time they're needed
+_models = {}
+
+def models():
+    if not _models:
+        _models.update(finder=FaceFinder(), rec=Recognizer(), mesh=FaceMesh())
+    return _models["finder"], _models["rec"], _models["mesh"]
+
+
+def verify(cam, on_prompt=print, show=False, need=0.7):
+    """who is it + are they real. on_prompt(text) gets "blink" etc. so Nova can say it.
+    returns (name, "ok") or (None, reason)"""
+    finder, rec, mesh = models()
+    ch = Challenge()
+    on_prompt(ch.prompt)
+    said = ch.prompt
+    names, start = [], time.time()
+    while ch.state == "waiting":
+        frame = cam.read()
+        if frame is None:
+            return None, "no camera"
+        faces = finder.find(frame)
+        if len(faces) > 1:
+            return None, "more than one face"
+        if faces:
+            name, _ = rec.who(finder.crop(frame, faces[0]))
+            names.append(name)
+        ch.push(mesh.measure(frame), time.time() - start)
+        if ch.prompt != said and ch.state == "waiting":
+            said = ch.prompt
+            on_prompt(said)
+        if show:
+            view = cv2.flip(frame, 1)
+            cv2.putText(view, ch.prompt, (30, 60), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (0, 255, 255), 3)
+            cv2.imshow("Nova - face check", cv2.resize(view, (960, 540)))
+            cv2.waitKey(1)
+    if show:
+        cv2.destroyAllWindows()
+
+    verify.last = ch            # keep the last challenge around for debugging (trace, steps)
+    if not names:
+        return None, "no face"
+    best = max(set(names), key=names.count)
+    if best == "unknown" or names.count(best) / len(names) < need:
+        return None, "don't know you"
+    if ch.state != "passed":
+        return None, "not live"           # right face but no blink / turn = photo or video
+    return best, "ok"
+
+
+def grab_faces(cam, n=20, seconds=10, every=0.3):
+    """n face crops of whoever is in front of the camera (one face only)"""
+    finder, _, _ = models()
+    crops, last, start = [], 0, time.time()
+    while len(crops) < n and time.time() - start < seconds:
+        frame = cam.read()
+        if frame is None:
+            break
+        faces = finder.find(frame)
+        if len(faces) == 1 and time.time() - last >= every:
+            crops.append(finder.crop(frame, faces[0]))
+            last = time.time()
+    return crops
+
+
+class FaceGuard:
+    """lock-when-I-leave. Every `every` seconds: is a known face there?
+    - nobody for `away` seconds -> on_lock()
+    - only strangers for `stranger` seconds -> photo saved, on_stranger(path), on_lock()
+    """
+
+    def __init__(self, cam, on_lock, on_stranger=None, away=20, stranger=3, every=1.0):
+        self.cam, self.on_lock, self.on_stranger = cam, on_lock, on_stranger or (lambda p: None)
+        self.away, self.stranger, self.every = away, stranger, every
+        self.thread, self.running = None, False
+        self.last_seen = None        # last time a known face was there
+        self.log = []                # (time, what) - handy for testing
+
+    def check(self, frame, now):
+        finder, rec, _ = models()
+        faces = finder.find(frame) if frame is not None else []
+        names = [rec.who(finder.crop(frame, f))[0] for f in faces]
+        if self.last_seen is None:
+            self.last_seen = now
+        if any(n != "unknown" for n in names):
+            self.last_seen, self.stranger_since = now, None
+            return "known"
+        if names:       # only strangers
+            if getattr(self, "stranger_since", None) is None:
+                self.stranger_since = now
+            if now - self.stranger_since >= self.stranger:
+                INTRUDER_DIR.mkdir(parents=True, exist_ok=True)
+                path = INTRUDER_DIR / time.strftime("%Y%m%d_%H%M%S.jpg")
+                cv2.imwrite(str(path), frame)
+                self.on_stranger(path)
+                self.lock_now(now, "stranger")
+                return "stranger"
+            return "stranger?"
+        self.stranger_since = None
+        if now - self.last_seen >= self.away:
+            self.lock_now(now, "away")
+            return "away"
+        return "nobody"
+
+    def lock_now(self, now, why):
+        self.log.append((now, why))
+        self.on_lock(why)
+        self.last_seen, self.stranger_since = now, None     # don't lock again straight away
+
+    def loop(self):
+        while self.running:
+            t = time.time()
+            self.check(self.cam.read(), t)
+            time.sleep(max(0, self.every - (time.time() - t)))
+
+    def start(self):
+        if not self.running:
+            self.running = True
+            self.thread = threading.Thread(target=self.loop, daemon=True)
+            self.thread.start()
+
+    def stop(self):
+        self.running = False
+        if self.thread:
+            self.thread.join(timeout=3)
+        self.cam.close()

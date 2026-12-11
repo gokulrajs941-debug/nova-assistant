@@ -1,0 +1,30 @@
+"""Personal settings. Change these to your own."""
+
+HOME_CITY = "London"          # weather when no city is said
+HOME_CURRENCY = "GBP"         # "dollar to rupee" style questions fill in from here
+NEWS_REGION = "GB"            # Google News edition: GB, IN, US...
+TRANSLATE_FROM = "en"
+
+# Nova's voice (08). Neural voices need internet; the offline one is Windows' own.
+VOICE = "en-GB-SoniaNeural"
+VOICE_RATE = "+5%"            # a bit quicker than normal
+TAMIL_VOICE = "ta-IN-PallaviNeural"
+OFFLINE_VOICE = "Zira"        # Windows: Zira (female) or David (male)
+
+# GPU (RTX 4050). Whisper, intent, slots and face run there if it's available, else the CPU.
+# The wake word + voice detector always stay on the CPU - they run every 100 ms all day, tiny
+# models, and keeping them off the GPU lets it rest between commands.
+USE_GPU = True
+WHISPER_GPU = "openai/whisper-medium.en"   # 0 / 10 mistakes, 0.4 s on the 4050
+WHISPER_CPU = "openai/whisper-base.en"     # what fits on CPU time-wise (~0.7 s, 8% word errors)
+WHISPER_GPU_SMALL = "openai/whisper-small.en"   # when the GPU is short on memory (0.4 s, 2% word errors)
+
+# Security (12): when face lock is on, these need my face (blink + turn) before they run
+FACE_CHECK_FOR = {"power", "empty_bin", "send_email", "whatsapp"}   # register_face checks by itself
+
+# the brain (16): a small local language model for chat + commands the intent model isn't sure about
+USE_BRAIN = True
+BRAIN_MODEL = "ibm-granite/granite-4.1-3b"   # Apache 2.0, 3.4B params, 4-bit on the GPU
+BRAIN_IDLE_MIN = 5                           # unload after 5 idle minutes (frees ~2 GB of GPU for Whisper)
+
+OWNER_NAME = "gokul"     # "register my face" saves it under this name (11 Dec)

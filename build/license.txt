@@ -1,0 +1,17 @@
+Nova - personal voice assistant
+Copyright (c) 2026 Gokul. All rights reserved.
+
+Everything Nova hears, sees and remembers stays on this PC. No account, no cloud storage.
+Your face template, notes, reminders and learned corrections are saved in
+%LOCALAPPDATA%\Nova and are not deleted when you uninstall (delete that folder to remove them).
+
+Spoken replies use Microsoft Edge's online voice; weather and currency look-ups use the internet.
+
+Nova includes open-source software and models under their own licences, among them:
+PyTorch (BSD), Hugging Face Transformers (Apache 2.0), OpenAI Whisper weights (MIT),
+DistilBERT (Apache 2.0), Silero VAD (MIT), MediaPipe (Apache 2.0), facenet-pytorch (MIT),
+three.js (MIT), IBM Granite 4.1 3B (Apache 2.0), Oxanium font (SIL OFL 1.1), pywebview (BSD).
+The FaceNet weights were trained on VGGFace2, whose terms limit use to non-commercial research -
+check this before selling Nova (see PROJECT_NOTES, Phase 12).
+
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
