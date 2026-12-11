@@ -217,12 +217,12 @@ class Nova:
         if not best:
             return intent, conf
         name, ps = best[0]
-        if ps < 0.45:
+        if ps < 0.5:
             return intent, conf
         if len(text.split()) <= 1 and ps < 0.95:     # a bare "Close" pressed Ctrl+W on GOKUL's screen (11 Dec)
             return intent, conf
         sure = intent not in ("unknown", "chat") and conf >= 0.9
-        if (sure and ps >= core + 0.15) or (not sure and ps >= core - 0.05):
+        if (sure and ps >= max(core + 0.15, 0.6)) or (not sure and ps >= core):
             self.log(f"      (plugin {name} {ps:.2f} beat {intent} {conf:.2f}, closest core sentence {core:.2f})")
             return "p:" + name, ps
         return intent, conf

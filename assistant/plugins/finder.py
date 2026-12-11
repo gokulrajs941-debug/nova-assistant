@@ -26,6 +26,30 @@ CORE_EXTRA = ["print screen", "screenshot please", "am i connected to wifi", "is
 STOP = re.compile(r"\b(nova|please|can you|could you|for me|hey|now|quickly|just)\b", re.I)
 
 
+# more ways people say the same thing - every example gets these too, so 4 examples become ~20
+SWAPS = [
+    (r"^open ", ["bring up ", "pull up ", "show me ", "take me to ", "launch ", "go to ", "i need ", "where is "]),
+    (r"^show ", ["open ", "let me see ", "display "]),
+    (r"^what's ", ["what is ", "tell me ", "check "]),
+    (r"^how much ", ["check how much ", "tell me how much "]),
+    (r"^how many ", ["tell me how many ", "count how many "]),
+    (r"^turn on ", ["switch on ", "enable "]),
+    (r"^turn off ", ["switch off ", "disable "]),
+    (r"^search ", ["look up ", "find "]),
+    (r"^make ", ["create "]),
+    (r"^convert ", ["change ", "what is "]),
+]
+
+
+def variants(sentence):
+    s = sentence.lower()
+    out = [s]
+    for pat, subs in SWAPS:
+        if re.search(pat, s):
+            out += [re.sub(pat, sub, s) for sub in subs]
+    return out
+
+
 def clean(text):
     return re.sub(r"\s+", " ", STOP.sub(" ", text.lower())).strip(" .?!")
 
@@ -37,7 +61,7 @@ class Finder:
         self._hstack = hstack
         texts, labels = [], []
         for t in TASKS.values():
-            for s in t.says:
+            for s in dict.fromkeys(v for say in t.says for v in variants(say)):
                 texts.append(clean(s))
                 labels.append(t.name)
         for s in self.core_sentences(core_file) + CORE_EXTRA:

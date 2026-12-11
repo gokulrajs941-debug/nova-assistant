@@ -39,15 +39,6 @@ open NDTV / open Times of India / open ESPN Cricinfo / open Cricbuzz / open Yaho
 open Zomato / open Swiggy / open Uber / open Ola / open IRCTC / open MakeMyTrip / open Booking.com / open Airbnb /
 open Canva / open Figma / open Notion / open Trello / open Overleaf / open Google Colab / open Replit / open CodePen /
 open W3Schools / open GeeksforGeeks / open the weather radar / open speedtest / open Wikipedia random article""",
-    "Media": """play a Spotify playlist / play liked songs / shuffle on / shuffle off / repeat on / repeat off / like this song /
-what song is this / who sings this / play the next album / play a radio station / play rain sounds / play white noise /
-play lofi / play focus music / play a podcast / skip 30 seconds / rewind 10 seconds / play YouTube video by name /
-pause YouTube / YouTube full screen / YouTube captions on / YouTube speed 1.5x / next YouTube video / like the YouTube video /
-open VLC / VLC play / VLC pause / VLC volume up / VLC full screen / open a movie from my Videos / play the last video /
-set a sleep timer for music / fade out music / volume to 50 / balance left / balance right / switch to headphones /
-switch to speakers / switch microphone / mute microphone / unmute microphone / take a photo with the webcam /
-record a video clip / record audio / play my voice notes / open Spotify / close Spotify / open Apple Music /
-lyrics of this song / song recommendations (brain) / music for studying / music for sleeping / party mode playlist""",
     "Productivity": """set an alarm for tomorrow / snooze the alarm / list my alarms / delete an alarm / repeat alarm on weekdays /
 start a pomodoro / stop the pomodoro / how long left on the timer / pause the timer / add a calendar event /
 what's my next meeting / what's on tomorrow / move a meeting / cancel a meeting / free time today / week overview /
@@ -58,12 +49,6 @@ search my notes / delete a note / read my last note / dictate a long note / star
 lap the stopwatch / study session log / how much did I study this week / count working days / start my workday apps /
 close my workday apps / focus mode (mute notifications + music) / meeting mode / break time / log my mood /
 expense tracker add / how much did I spend this week / set a budget / bill due reminder / track a package reminder""",
-    "Messages": """draft an email / reply to the last email (draft) / read my unread emails / how many unread emails /
-email a file (draft) / email my notes (draft) / WhatsApp a contact (draft) / WhatsApp voice call / WhatsApp video call /
-Telegram a contact (draft) / open Telegram / Discord message (draft) / open Teams / Teams call / Zoom meeting join /
-Google Meet join / Skype call / add a contact / find a contact's number / read my contacts / send my location (draft) /
-text a template (I'm running late) / schedule a message (draft) / read the last notification / clear notifications /
-do not disturb for an hour / call mum (phone link) / missed calls (phone link) / read my last SMS (phone link)""",
     "Smart answers (brain + offline)": """define a word / synonyms / antonyms / spell a word / pronounce a word / rhymes with /
 translate a sentence / what does this abbreviation mean / explain a concept simply / summarise text in the clipboard /
 rewrite text more politely / fix grammar of the clipboard / write a short poem / tell a story / give me an idea /
@@ -71,21 +56,6 @@ quiz me / general knowledge question / history fact / science fact / how does X 
 calories in food / healthy snack idea / workout of the day / stretch routine / breathing exercise / meditation guide /
 gift ideas / name ideas / movie suggestion / book suggestion / travel tips / packing list / study tips / interview tips /
 code explanation / write a Python function / regex helper / SQL helper / Excel formula helper / explain an error message""",
-    "Developer": """open VS Code / open this project in VS Code / git status / git pull / git log summary / new Python venv /
-pip list / pip install a package (confirm) / run a Python file / open Jupyter / open the Python docs / check if a port is free /
-kill a process on a port (confirm) / start a local web server / open localhost / ping a host / DNS lookup / traceroute /
-show my GPU stats / CUDA available? / show environment PATH / open Windows Terminal / open WSL / docker ps /
-docker start / open GitHub Desktop / open Postman / format JSON file / count lines of code / today's commits""",
-    "System care": """check for Windows updates / install updates (confirm) / restart for updates (confirm) / run a virus scan /
-quick scan / check disk health / battery report / energy report / clear DNS cache / reset network (confirm) /
-renew IP / flush temp files / clear browser cache / restart Explorer / restart audio service /
-fix no sound / fix Wi-Fi / fix Bluetooth / high performance power plan / battery saver on / battery saver off /
-create a restore point (confirm) / list startup apps / disable a startup app / sleep the PC / hibernate /
-schedule shutdown in an hour / cancel scheduled shutdown / sign out (confirm) / turn the screen off""",
-    "Office apps": """new Word document / new Excel sheet / new PowerPoint / open last Word file / save as PDF / print this /
-Excel sum the column / Excel add a row / PowerPoint next slide / PowerPoint previous slide / start the slideshow /
-end the slideshow / Word count / insert today's date / insert a table / spell check / read this document aloud /
-dictate into Word / OneNote new page / Outlook new email / Outlook today's calendar""",
     "Smart home (Arduino, later)": """turn on the light / turn off the light / dim the light / light colour red / light colour blue /
 fan on / fan off / fan speed up / fan speed down / room temperature / room humidity / is the door open /
 motion alert on / motion alert off / plug 1 on / plug 1 off / plug 2 on / plug 2 off / goodnight scene /

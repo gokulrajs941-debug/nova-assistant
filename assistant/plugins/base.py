@@ -159,3 +159,43 @@ def press(*keys):
     for c in reversed(codes):
         u.keybd_event(c, 0, 2, 0)
     time.sleep(0.05)
+
+
+def focus(*names):
+    """bring the first window whose title contains one of the names to the front -> True if found.
+    Spotify / VLC only listen to their shortcuts when they're the window in front."""
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if not u.IsWindowVisible(hwnd):
+            return True
+        n = u.GetWindowTextLengthW(hwnd)
+        if n:
+            buf = ctypes.create_unicode_buffer(n + 1)
+            u.GetWindowTextW(hwnd, buf, n + 1)
+            if any(x.lower() in buf.value.lower() for x in names):
+                found.append(hwnd)
+                return False
+        return True
+
+    u.EnumWindows(each, 0)
+    if not found:
+        return False
+    u.ShowWindow(found[0], 9)                  # restore if minimised
+    press("alt")                               # Windows only lets you steal focus after a key press
+    u.SetForegroundWindow(found[0])
+    time.sleep(0.15)
+    return True
+
+
+def window_title():
+    import ctypes
+    u = ctypes.windll.user32
+    h = u.GetForegroundWindow()
+    buf = ctypes.create_unicode_buffer(512)
+    u.GetWindowTextW(h, buf, 512)
+    return buf.value

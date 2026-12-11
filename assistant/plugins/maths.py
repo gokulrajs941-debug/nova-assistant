@@ -302,27 +302,6 @@ def leap_year(text):
     return f"{'Yes' if leap else 'No'}, {y} {'is' if leap else 'is not'} a leap year."
 
 
-@task("time_in_city", "what time is it in new york", "time in tokyo", "current time in india", "what's the time in dubai",
-      group="maths")
-def time_in_city(text):
-    from zoneinfo import ZoneInfo
-    zones = {"new york": "America/New_York", "london": "Europe/London", "india": "Asia/Kolkata", "chennai": "Asia/Kolkata",
-             "delhi": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "tokyo": "Asia/Tokyo", "dubai": "Asia/Dubai",
-             "sydney": "Australia/Sydney", "paris": "Europe/Paris", "berlin": "Europe/Berlin", "singapore": "Asia/Singapore",
-             "los angeles": "America/Los_Angeles", "california": "America/Los_Angeles", "chicago": "America/Chicago",
-             "toronto": "America/Toronto", "beijing": "Asia/Shanghai", "china": "Asia/Shanghai", "moscow": "Europe/Moscow",
-             "hong kong": "Asia/Hong_Kong", "kuala lumpur": "Asia/Kuala_Lumpur", "sri lanka": "Asia/Colombo",
-             "colombo": "Asia/Colombo", "germany": "Europe/Berlin", "japan": "Asia/Tokyo", "usa": "America/New_York",
-             "america": "America/New_York", "australia": "Australia/Sydney", "uk": "Europe/London", "qatar": "Asia/Qatar",
-             "saudi": "Asia/Riyadh", "canada": "America/Toronto", "brazil": "America/Sao_Paulo", "seoul": "Asia/Seoul"}
-    low = text.lower()
-    for place, z in zones.items():
-        if place in low:
-            now = datetime.now(ZoneInfo(z))
-            return f"It's {now.strftime('%I:%M %p').lstrip('0')} on {now.strftime('%A')} in {place.title()}."
-    return "I don't know that city's time zone yet."
-
-
 @task("countdown_seconds", "how many seconds until midnight", "how long until midnight", group="maths")
 def countdown_seconds(text):
     now = datetime.now()
