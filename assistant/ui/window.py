@@ -66,7 +66,14 @@ class Api:
             u.current = uid
         return {"ok": True, "uid": uid, "name": u.data["people"][uid]["name"], "has_face": has_face}
 
-    def learn_face(self, uid):
+    def update_my_face(self):
+        """Settings -> Update my face: new pictures from this webcam, mixed into the old template"""
+        u = self._app.users
+        if self._app.locked or not u.current:
+            return False
+        return self.learn_face(u.current, mix=True)
+
+    def learn_face(self, uid, mix=False):
         """the camera takes ~20 pictures of whoever is in front of it and saves their face template"""
         u = self._app.users
         if uid not in u.data["people"] or self._app.locked:
@@ -81,7 +88,13 @@ class Api:
                 if len(crops) < 10:
                     self._app.js("faceLearned", False, "I couldn't get a clear look. Sit in good light with one face in view and try again.")
                     return
-                models()[1].enroll(uid, crops)
+                rec = models()[1]
+                old = rec.templates.get(uid) if mix else None
+                new = rec.enroll(uid, crops)
+                if old is not None and old.shape == new.shape:
+                    # half old (many photos, other light) + half today's webcam
+                    t = old + new
+                    rec.save_template(uid, t)
                 self._app.js("faceLearned", True, "Got it. I'll know your face from now on.")
             except Exception as e:
                 self._app.js("faceLearned", False, f"The camera didn't work: {e}")

@@ -95,6 +95,11 @@ class Recognizer:
         self.templates[name] = t
         return t
 
+    def save_template(self, name, t):
+        t = t / np.linalg.norm(t)
+        np.save(self.faces_dir / f"{name}.npy", t)
+        self.templates[name] = t
+
     def forget(self, name):
         (self.faces_dir / f"{name}.npy").unlink(missing_ok=True)
         self.templates.pop(name, None)

@@ -92,7 +92,7 @@ def live_frame(frame, face):
     return "data:image/jpeg;base64," + base64.b64encode(jpg).decode() if ok else None
 
 
-def verify(cam, on_prompt=print, show=False, need=0.35, min_frames=4):
+def verify(cam, on_prompt=print, show=False, need=0.3, min_frames=4):
     """who is it + are they real. on_prompt(text) gets "blink" etc. so Nova can say it.
     returns (name, "ok") or (None, reason)"""
     finder, rec, mesh = models()
