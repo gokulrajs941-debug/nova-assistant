@@ -99,6 +99,11 @@ class Api:
                     self._app.js("loginFailed", "No face is set up yet. Use your PIN.")
                     return
                 name, why = verify(camera(), on_prompt=lambda t: self._app.js("loginPrompt", t))
+                st = getattr(verify, "stats", {})
+                n = st.get("names", [])
+                msg = (f"      (face login: {name or why} | {len(n)} faces, {sum(x != 'unknown' for x in n)} matched, "
+                       f"best score {max(st.get('scores') or [0]):.2f})")
+                self._app.nova.log(msg) if self._app.nova else print(msg)
                 if name and self._app.users.face_ok(name):
                     self._app.unlock()
                 else:

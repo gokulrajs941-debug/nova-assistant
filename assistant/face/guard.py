@@ -92,7 +92,7 @@ def live_frame(frame, face):
     return "data:image/jpeg;base64," + base64.b64encode(jpg).decode() if ok else None
 
 
-def verify(cam, on_prompt=print, show=False, need=0.7):
+def verify(cam, on_prompt=print, show=False, need=0.35, min_frames=4):
     """who is it + are they real. on_prompt(text) gets "blink" etc. so Nova can say it.
     returns (name, "ok") or (None, reason)"""
     finder, rec, mesh = models()
@@ -101,7 +101,7 @@ def verify(cam, on_prompt=print, show=False, need=0.7):
     said = ch.prompt
     names, start, sent = [], time.time(), 0.0
     try:
-        return _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent)
+        return _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent, min_frames)
     finally:
         if ON_DONE:
             try:
@@ -110,8 +110,10 @@ def verify(cam, on_prompt=print, show=False, need=0.7):
                 pass
 
 
-def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent):
+def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent, min_frames=4):
     verify.result = None
+    scores = []
+    verify.stats = {"names": names, "scores": scores}
     while ch.state == "waiting":
         frame = cam.read()
         if frame is None:
@@ -120,8 +122,9 @@ def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start
         if len(faces) > 1:
             return None, "more than one face"
         if faces:
-            name, _ = rec.who(finder.crop(frame, faces[0]))
+            name, score = rec.who(finder.crop(frame, faces[0]))
             names.append(name)
+            scores.append(round(score, 2))
         if ON_FRAME and time.time() - sent > 0.25:
             sent = time.time()
             try:
@@ -145,8 +148,14 @@ def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start
     verify.last = ch            # keep the last challenge around for debugging (trace, steps)
     if not names:
         return None, "no face"
-    best = max(set(names), key=names.count)
-    if best == "unknown" or names.count(best) / len(names) < need:
+    # who: the known name seen most. The challenge makes you turn your head, and turned faces score low
+    # (SFace likes a straight face), so most frames can be "unknown" even for the owner (11 Dec: the
+    # old 70% rule failed GOKUL). A stranger almost never matches a single frame, so a few clear
+    # matches with no other known name is enough - and liveness still has to pass.
+    known = [n for n in names if n != "unknown"]
+    best = max(set(known), key=known.count) if known else "unknown"
+    others = len(known) - known.count(best)
+    if best == "unknown" or known.count(best) < max(min_frames, need * len(names)) or others > known.count(best) // 3:
         return None, "don't know you"
     if ch.state != "passed":
         return None, "not live"           # right face but no blink / turn = photo or video
