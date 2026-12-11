@@ -325,7 +325,8 @@ class Nova:
         if kind is None:
             if not getattr(self, "told_no_room", False):     # say it once, not every time
                 self.told_no_room = True
-                return "I didn't get that, and my brain can't load right now because the graphics card is full. Closing other apps helps."
+                why = "the computer's memory is full" if "RAM" in str(out) else "the graphics card is full"
+                return f"I didn't get that, and my brain can't load right now because {why}. Closing other apps helps."
             return None
         self.log(f"      brain {self.brain.last_time:.1f} s: {kind} {out!r}")
         if kind == "do":                       # it rewrote my request as a plain command

@@ -112,8 +112,21 @@ class Brain:
         self.tok = AutoTokenizer.from_pretrained(path)
         q = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
                                bnb_4bit_compute_dtype=torch.float16, bnb_4bit_use_double_quant=True)
-        self.model = AutoModelForCausalLM.from_pretrained(path, quantization_config=q, device_map="cuda",
-                                                          dtype=torch.float16).eval()
+        try:
+            self.model = AutoModelForCausalLM.from_pretrained(path, quantization_config=q, device_map="cuda",
+                                                              dtype=torch.float16).eval()
+        except (OSError, MemoryError, RuntimeError) as e:
+            # 11 Dec: "paging file is too small" (os error 1455) - RAM was full of other notebooks' kernels
+            # and C: had no room left to grow the paging file. Don't crash Nova, just carry on without the brain.
+            import gc
+            self.model = None
+            gc.collect()
+            torch.cuda.empty_cache()
+            low_ram = "1455" in str(e) or isinstance(e, MemoryError) or "paging file" in str(e)
+            self.why = ("not enough free memory (RAM) - close other notebooks or apps" if low_ram
+                        else f"{type(e).__name__}: {str(e)[:120]}")
+            self.log(f"      (brain not loaded: {self.why})")
+            return False
         self.log(f"      (brain loaded in {time.time() - t:.1f} s, "
                  f"{torch.cuda.memory_allocated() / 2**30:.1f} GB on the GPU in this process)")
         if self.idle_unload and self.watcher is None:
@@ -168,7 +181,7 @@ class Brain:
         options: a few more task examples that might fit (the plugin finder's closest guesses)"""
         with self.lock:
             if not self.load():
-                return None, "no room on the GPU"
+                return None, getattr(self, "why", "no room on the GPU")
             self.last_used = time.time()
             system = SYSTEM
             if options:
