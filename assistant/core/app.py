@@ -39,6 +39,15 @@ def beep(freq=880, sec=0.12):
     sd.play((0.2 * np.sin(2 * np.pi * freq * t)).astype(np.float32), SR)
 
 
+
+def looks_like_loop(text):
+    """Whisper on noise sometimes writes one word over and over ("no, no, no, no...")"""
+    words = re.findall(r"[a-z']+", text.lower())
+    if len(words) < 8:
+        return False
+    top = max(words.count(w) for w in set(words))
+    return top / len(words) > 0.6
+
 class VadFeeder:
     """mic chunks are 1600 samples, silero wants exactly 512 - keeps the leftover"""
     def __init__(self, vad):
@@ -374,6 +383,10 @@ class Nova:
             self.retried = True
             return "confirm"
         self.retried = False
+        if looks_like_loop(text):
+            self.log(f"      (Whisper got stuck repeating {text[:30]!r} - ignored)")
+            self.on_event("state", "idle")
+            return "wake"
         self.handle_text(text)
         # a yes / no is expected straight after "are you sure?", no need to say Nova again
         return "confirm" if self.pending else "wake"
@@ -382,7 +395,16 @@ class Nova:
         import sounddevice as sd
         q = queue.Queue()
 
+        quiet = [0.0]
+
         def callback(indata, frames, t, status):
+            # drop what the mic hears while I'm talking (and half a second after), right here -
+            # otherwise it waits in the queue and I hear my own reply as the next command
+            if self.speaker and self.speaker.speaking:
+                quiet[0] = time.time() + 0.5
+                return
+            if time.time() < quiet[0]:
+                return
             q.put(indata[:, 0].copy())
 
         with sd.InputStream(samplerate=SR, channels=1, dtype="float32", blocksize=CHUNK, callback=callback):

@@ -68,8 +68,16 @@ def exists(cmd):
 
 
 def check_real():
+    from assistant.plugins.base import vk
     missing, failed, ran = [], [], 0
     for t in TASKS.values():
+        if t.does[0] == "keys":                 # every key has to be one Windows can actually press
+            for chord in t.does[2].split():
+                for k in chord.split("+"):
+                    try:
+                        vk(k)
+                    except ValueError:
+                        missing.append((t.name, f"key {k!r}"))
         if t.does[0] == "run":
             ok, what = exists(t.does[1:])
             if not ok:
@@ -98,7 +106,7 @@ def main():
     print(f"2. not findable:        {len(lost)}")
     for x in lost:
         print("     ", x)
-    print(f"3. missing programs:    {len(missing)}")
+    print(f"3. missing programs/keys: {len(missing)}")
     for x in missing:
         print("     ", x)
     print(f"   safe tasks run:      {ran}, failed: {len(failed)}")
