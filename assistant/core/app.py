@@ -18,6 +18,7 @@ Things around the edges:
 import re
 import time
 import queue
+from datetime import datetime
 import threading
 from pathlib import Path
 
@@ -100,6 +101,9 @@ class Nova:
         from assistant.nlu.brain import Brain
         self.brain = Brain(log=self.log) if getattr(config, "USE_BRAIN", False) else None   # loads on first use
         self.history = []             # (heard, intent, reply) - handy for testing
+        self.pending_at = 0           # when I asked "are you sure?" - an old question doesn't eat a new command
+        from assistant.core.agent import Agent
+        self.agent = Agent(self)      # plans, checking my own work, notices, habits
 
         face.SAY = self.say
         self.face = face
@@ -152,16 +156,27 @@ class Nova:
         self.on_event("heard", text)
         self.on_event("state", "thinking")
 
+        if self.pending and time.time() - self.pending_at > 90:
+            self.pending = None                # nobody answered - this is a new command, not a yes / no
         if self.pending:                      # last thing I said was "are you sure?"
             intent, old_text, slots = self.pending
             self.pending = None
             low = text.lower()
             if YES.search(low) and not NO.search(low):
-                reply = self.do(intent, old_text, slots, confirmed=True)
+                if intent == "agent:open_then":    # "VS Code isn't open - shall I open it?" -> yes
+                    reply, _ = self.agent.check(slots["intent"], old_text, slots["slots"], slots["reply"])
+                else:
+                    reply = self.do(intent, old_text, slots, confirmed=True)
+                    self.agent.habits.note(intent, old_text)
             else:
                 reply = "Okay, I won't."
             self.history.append((text, f"confirm:{intent}", reply))
             return reply
+
+        plan_reply = self.agent.answer_plan(text)      # yes / no to "here's my plan, shall I?"
+        if plan_reply:
+            self.history.append((text, "plan", plan_reply))
+            return plan_reply
 
         if self.asking:                      # answer to "how long should the timer be?"
             intent, old = self.asking
@@ -182,7 +197,20 @@ class Nova:
                 self.history.append((text, f"fix:{intent}", reply))
                 return f"Got it, I'll remember that. {reply}"
 
+        steps = self.agent.split(text)                 # "open spotify and then show the weather"
+        if steps:
+            self.log(f"      steps: {steps}")
+            reply = self.agent.run_steps(steps)
+            self.history.append((text, "steps", reply))
+            return reply
+
         intent, conf = self.route(text)
+        # a goal wins when the trained model isn't sure ("get my pc ready for study" was power 0.51)
+        if (intent in ("unknown", "chat") or conf < 0.8) and self.brain is not None and self.agent.wants_plan(text):
+            reply = self.agent.offer_plan(text)        # "get my pc ready for study" -> a plan, then a yes
+            if reply:
+                self.history.append((text, "plan?", reply))
+                return reply
         if FACE_REGISTER.search(text):     # the intent model mixes "register my face" up with who_am_i (11 Dec)
             intent, conf = "register_face", 1.0
         slots = self.slots(text, intent) if intent != "unknown" and not intent.startswith("p:") else {}
@@ -193,6 +221,13 @@ class Nova:
             reply = self.ask_brain(text) or "Sorry, I didn't get that."
         else:
             reply = self.do(intent, text, slots)
+            offer = self.agent.fix_offer(intent, text, reply)
+            if offer and not self.pending:          # "VS Code isn't open" -> offer to open it and carry on
+                self.pending = ("agent:open_then", text, {"intent": intent, "slots": slots, "reply": reply})
+                self.pending_at = time.time()
+                reply = reply.split(" Say:")[0] + " Shall I open it and do that?"
+            elif not self.pending and not reply.startswith("Sorry"):
+                self.agent.habits.note(intent, text)
             if intent == "chat" and reply == "I'm here.":      # no ready-made answer -> let the brain talk
                 reply = self.ask_brain(text) or reply
             if reply.endswith("?") and not self.pending:
@@ -244,7 +279,27 @@ class Nova:
         reply, ask = self.run_action(intent, text, slots, confirmed=confirmed)
         if ask:
             self.pending = (intent, text, slots)
+            self.pending_at = time.time()
         return reply
+
+    # ---- things Nova starts itself ----
+    def notice(self, msg):
+        """battery low, disk full... a toast, and said out loud"""
+        self.notify("Nova", msg)
+        self.say(msg)
+
+    def offer_habit(self):
+        """ "You usually open spotify around now" - once a day per habit, only when nothing is waiting"""
+        if self.pending or self.agent.plan_waiting:
+            return
+        usual = self.agent.habits.usual()
+        if not usual:
+            return
+        intent, text = usual[0]
+        self.agent.habits.offered[(intent, text)] = datetime.now().date()
+        slots = self.slots(text, intent) if not intent.startswith("p:") else {}
+        self.pending, self.pending_at = (intent, text, slots), time.time()
+        self.say(f"You usually say '{text}' around now. Want me to? Just say: Nova, yes.")
 
     # ---- face ----
     def face_lock_on(self):
@@ -290,6 +345,7 @@ class Nova:
     def start(self):
         """background bits: reminders, and face lock if it was on last time"""
         self.scheduler.start()
+        self.agent.notices.start()
         threading.Thread(target=self.get_finder, daemon=True).start()     # ~4 s, so not on the first command
         if self.learn.retrain_due():
             threading.Thread(target=self.weekly_retrain, daemon=True).start()
@@ -305,6 +361,7 @@ class Nova:
 
     def stop(self):
         self.scheduler.stop()
+        self.agent.notices.stop_flag.set()
         if self.face._state.get("guard"):
             self.face._state["guard"].stop()
         if self.speaker:

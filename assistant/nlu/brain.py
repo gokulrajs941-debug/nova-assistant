@@ -148,6 +148,21 @@ class Brain:
                                       pad_token_id=self.tok.eos_token_id)
         return self.tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
+    def plan(self, goal, prompt):
+        """a goal ("get my pc ready for study") -> a few plain commands. [] when it can't run"""
+        with self.lock:
+            if not self.load():
+                return []
+            self.last_used = time.time()
+            msgs = [{"role": "system", "content": prompt},
+                    {"role": "user", "content": "get my pc ready for a meeting"},
+                    {"role": "assistant", "content": "DO: open teams\nDO: turn the volume up\nDO: turn on do not disturb"},
+                    {"role": "user", "content": goal}]
+            t = time.time()
+            raw = self.generate(msgs, max_new_tokens=90)
+            self.last_time = time.time() - t
+        return plan_lines(raw)
+
     def ask(self, text, options=""):
         """-> ("do", plain command) | ("say", answer) | (None, why) when it can't run
         options: a few more task examples that might fit (the plugin finder's closest guesses)"""
@@ -171,6 +186,17 @@ class Brain:
         kind, out = parse(raw)
         self.history = (self.history + [(text, f"{kind.upper()}: {out}")])[-3:]
         return kind, out
+
+
+def plan_lines(raw):
+    """the model's plan -> commands. Takes "DO: x" lines, and plain "1. x" lines too (small models drift)"""
+    out = []
+    for line in raw.splitlines():
+        line = re.sub(r"^\s*(\d+[.)]|[-*])\s*", "", line.strip())
+        m = re.match(r"^(DO\s*:)?\s*(.+)$", line, re.I)
+        if m and m.group(2) and not re.match(r"^(SAY|here|plan|sure)\b", m.group(2), re.I):
+            out.append(m.group(2).strip().strip('"').rstrip("."))
+    return out[:6]
 
 
 def parse(raw):
