@@ -154,15 +154,21 @@ def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start
     return best, "ok"
 
 
-def grab_faces(cam, n=20, seconds=10, every=0.3):
-    """n face crops of whoever is in front of the camera (one face only)"""
+def grab_faces(cam, n=20, seconds=10, every=0.3, live=None):
+    """n face crops of whoever is in front of the camera (one face only).
+    live(jpeg data url) gets a small picture ~4 times a second, for the setup screen"""
     finder, _, _ = models()
-    crops, last, start = [], 0, time.time()
+    crops, last, start, sent = [], 0, time.time(), 0.0
     while len(crops) < n and time.time() - start < seconds:
         frame = cam.read()
         if frame is None:
             break
         faces = finder.find(frame)
+        if live and time.time() - sent > 0.25:
+            sent = time.time()
+            url = live_frame(frame, faces[0] if len(faces) == 1 else None)
+            if url:
+                live(url)
         if len(faces) == 1 and time.time() - last >= every:
             crops.append(finder.crop(frame, faces[0]))
             last = time.time()

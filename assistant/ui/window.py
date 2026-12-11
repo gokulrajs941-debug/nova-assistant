@@ -14,6 +14,7 @@ import psutil
 import webview
 
 from assistant.ui import bridge
+from assistant.core.users import Users, user_id
 
 PAGE = Path(__file__).with_name("nova.html")
 
@@ -29,6 +30,8 @@ class Api:
         # so here it's just think, then speak in the background (Sonia, not the browser voice)
         if self._app.nova is None:
             return {"text": "Still waking up, give me a few seconds."}
+        if self._app.locked:
+            return {"text": "I'm locked. Look at the camera or use your PIN first."}
         self._app.from_ui = True
         try:
             reply = self._app.nova.think(text)
@@ -38,8 +41,96 @@ class Api:
             threading.Thread(target=self._app.nova.speaker.say, args=(reply,), daemon=True).start()
         return {"text": reply or "Sorry, I didn't get that."}
 
+    # ---- first run + login (assistant/core/users.py). nothing here leaves the PC ----
+
+    def gate(self):
+        """what the page should show at start: setup, login or nothing"""
+        u = self._app.users
+        if u.needs_setup():
+            return {"show": "setup"}
+        if self._app.locked:
+            return {"show": "login", "people": u.people()}
+        return {"show": "none", "people": u.people(), "me": u.current}
+
+    def add_person(self, name, pin):
+        u = self._app.users
+        # only the first person, or someone already logged in, can add people
+        if not u.needs_setup() and (self._app.locked or u.current is None):
+            return {"ok": False, "msg": "Log in first, then add a person."}
+        uid, msg = u.add(name, pin)
+        if not uid:
+            return {"ok": False, "msg": msg}
+        from assistant.face.recognizer import FACES_DIR
+        has_face = (FACES_DIR / f"{uid}.npy").exists()
+        if u.current is None:
+            u.current = uid
+        return {"ok": True, "uid": uid, "name": u.data["people"][uid]["name"], "has_face": has_face}
+
+    def learn_face(self, uid):
+        """the camera takes ~20 pictures of whoever is in front of it and saves their face template"""
+        u = self._app.users
+        if uid not in u.data["people"] or self._app.locked:
+            return False
+
+        def go():
+            from assistant.face.guard import grab_faces, models
+            from assistant.actions.face import camera
+            try:
+                self.js("faceScan")
+                crops = grab_faces(camera(), n=20, seconds=15, live=self.face_frame)
+                if len(crops) < 10:
+                    self.js("faceLearned", False, "I couldn't get a clear look. Sit in good light with one face in view and try again.")
+                    return
+                models()[1].enroll(uid, crops)
+                self.js("faceLearned", True, "Got it. I'll know your face from now on.")
+            except Exception as e:
+                self.js("faceLearned", False, f"The camera didn't work: {e}")
+            finally:
+                self.js("faceResult", True, "")
+        threading.Thread(target=go, daemon=True).start()
+        return True
+
+    def login_face(self):
+        def go():
+            from assistant.face.guard import verify, models
+            from assistant.actions.face import camera
+            try:
+                if not models()[1].known():
+                    self.js("loginFailed", "No face is set up yet. Use your PIN.")
+                    return
+                name, why = verify(camera(), on_prompt=lambda t: self.js("loginPrompt", t))
+                if name and self._app.users.face_ok(name):
+                    self._app.unlock()
+                else:
+                    self.js("loginFailed", {"no camera": "I can't open the camera. Use your PIN.",
+                                            "not live": "I need you to blink or move a little. Try again.",
+                                            "more than one face": "Just one face, please."}
+                            .get(why, "I don't recognise this face. Try again or use your PIN."))
+            except Exception as e:
+                self.js("loginFailed", f"Face check failed: {e}")
+        threading.Thread(target=go, daemon=True).start()
+        return True
+
+    def login_pin(self, uid, pin):
+        ok, msg = self._app.users.check_pin(uid, str(pin))
+        if ok:
+            self._app.unlock()
+        return {"ok": ok, "msg": msg}
+
+    def lock_now(self):
+        self._app.lock()
+        return True
+
+    def set_theme(self, name):
+        u = self._app.users
+        if u.current:
+            u.set(u.current, "theme", str(name))
+        return True
+
     def face_scan(self):
         # the face button on the screen: the real camera + liveness check, same as saying "who am i"
+        if self._app.locked:
+            return self.login_face()
         if self._app.nova is None:
             print("face button: Nova is still loading")
             return False
@@ -53,6 +144,8 @@ class NovaWindow:
         self.nova = None
         self.factory = nova_factory
         self.from_ui = False
+        self.users = Users()
+        self.locked = not self.users.needs_setup()      # people set up -> log in first
         # ?v=<file time>: WebView2 kept serving the old page from its cache after nova.html changed (11 Dec)
         url = str(PAGE) + "?v=" + str(int(PAGE.stat().st_mtime))
         self.window = webview.create_window("Nova", url, js_api=Api(self), width=1280, height=800,
@@ -112,8 +205,26 @@ class NovaWindow:
         threading.Thread(target=self.background, daemon=True).start()
         threading.Thread(target=self.status_loop, daemon=True).start()
 
+    def unlock(self):
+        self.locked = False
+        if self.nova:
+            self.nova.locked = False
+        uid = self.users.current
+        p = self.users.data["people"].get(uid, {})
+        self.js("unlocked", p.get("name", ""), p.get("theme", "aurora"))
+        if self.nova:
+            self.nova.log(f"      (unlocked: {uid})")
+
+    def lock(self):
+        self.locked, self.users.current = True, None
+        if self.nova:
+            self.nova.locked = True
+            self.nova.log("      (locked)")
+        self.js("showGate", {"show": "login", "people": self.users.people()})
+
     def background(self):
         self.nova = self.factory(on_event=self.on_event)
+        self.nova.locked = self.locked              # voice commands wait for the login too
         self.js("toast", "Nova is listening. Say Nova.")
         self.nova.start()
         self.nova.log("mic on - say Nova")

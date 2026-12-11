@@ -160,6 +160,8 @@ class Nova:
         if not text:
             return None
         self.log(f"You:  {text}")
+        if getattr(self, "locked", False):       # the window's login isn't done yet (core/users.py)
+            return "I'm locked. Look at the camera or type your PIN on the screen."
         self.on_event("heard", text)
         self.on_event("state", "thinking")
 

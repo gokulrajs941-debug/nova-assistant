@@ -133,6 +133,21 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
 #boot.show{opacity:1}
 #boot li{animation:in .3s ease}
 #boot li::before{content:'✓ ';color:var(--c)}
+#gate{position:fixed;inset:0;z-index:5;display:none;place-items:center;background:rgba(1,2,5,.55);backdrop-filter:blur(3px)}
+#gate.show{display:grid}
+#gate .card{width:min(420px,calc(100% - 32px));padding:24px;border-radius:14px}
+#gate h3{margin:0 0 6px;font-size:22px;color:#f0fbff}
+#gate p{margin:0 0 14px;color:var(--dim);font-size:14px}
+#gate label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+#gate input,#gate select{width:100%;height:44px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:0 12px;font-size:16px;font-weight:400}
+#gate .row2{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+#gate .row2 button{flex:1}
+#gate .go{background:var(--c);color:#02121c;border-color:transparent}
+#gate .msg{min-height:20px;margin-top:10px;font-size:14px;color:#ffd0a0}
+#gate.cam{background:transparent;backdrop-filter:none;place-items:end center;pointer-events:none}
+#gate.cam .card{margin-bottom:18px;pointer-events:auto}
+.gated #scan{z-index:6}
+.gated .side,.gated .bottom{opacity:.15;pointer-events:none}
 @media(max-width:980px){.side{width:250px}}
 @media(max-width:820px){.side{display:none}.brand h1{font-size:26px}#clock{font-size:20px}}
 @media(max-width:600px){.topbar{top:12px;left:14px;right:14px}.clock{display:none}#nova span{display:none}#wave{height:36px}.hint{display:none}}
@@ -146,6 +161,8 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
 <div id="flash"></div>
 <div id="scan"><img id="scanImg" alt="Your face"><canvas id="scanMesh"></canvas><button id="scanClose" type="button">Close scan</button><i></i><i></i><i></i><i></i><b></b></div>
 <div id="toasts"></div>
+<div id="gate" role="dialog" aria-modal="true" aria-label="Nova setup and login"><div class="card panel" id="gateCard"></div></div>
+
 
 <div class="hud">
   <div class="topbar">
@@ -228,6 +245,9 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
   </div>
   <h4>Help</h4>
   <div class="chips"><button id="keysBtn">Keyboard shortcuts</button></div>
+  <h4>People</h4>
+  <div class="chips"><button id="addPerson">Add a person</button><button id="lockNow">Lock Nova</button></div>
+  <p>Each person on this PC has their own face, PIN and colours. Faces and PINs stay on this PC.</p>
   <h4>Data</h4>
   <div class="chips"><button id="clearChat">Clear chat</button><button id="clearNotes">Forget my notes</button></div>
   <h4>About</h4>
@@ -2412,6 +2432,134 @@ window.nova = {
   form: brain => setForm(!!brain),
   intro: () => playIntro(),
 };
+
+
+// ---------- first run + login (desktop app only; Python keeps the people in data/user/users.json) ----------
+const gate = $('gate'), gateCard = $('gateCard');
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let gateInfo = { people: {} }, setupUid = null, adding = false;
+function gateView(html, cam = false) {
+  gateCard.innerHTML = html;
+  gate.classList.add('show');
+  gate.classList.toggle('cam', cam);
+  document.body.classList.add('gated');
+  closeDrawers();
+  const first = gateCard.querySelector('input, select, button.go');
+  if (first) setTimeout(() => first.focus(), 50);
+}
+function closeGate() {
+  gate.classList.remove('show', 'cam');
+  document.body.classList.remove('gated');
+}
+const gateMsg = t => { const m = gateCard.querySelector('.msg'); if (m) m.textContent = t; };
+
+function showGate(g) {
+  gateInfo = g || gateInfo;
+  if (g.show === 'setup') setupName();
+  else if (g.show === 'login') loginView();
+  else closeGate();
+}
+
+function setupName() {
+  gateView(`<h3>${adding ? 'Add a person' : 'Welcome to Nova'}</h3>
+    <p>${adding ? 'Set up Nova for someone else on this PC.' : "Let's set Nova up for you. It takes about a minute, and everything stays on this PC."}</p>
+    <form id="gForm"><label for="gName">Your name</label><input id="gName" maxlength="40" autocomplete="off">
+    <label for="gPin">Backup PIN (4 to 8 digits, for when the camera can't see you)</label><input id="gPin" type="password" inputmode="numeric" maxlength="8">
+    <label for="gPin2">Type the PIN again</label><input id="gPin2" type="password" inputmode="numeric" maxlength="8">
+    <div class="msg"></div>
+    <div class="row2">${adding ? '<button type="button" id="gCancel">Cancel</button>' : ''}<button class="go" type="submit">Next</button></div></form>`);
+  $('gCancel')?.addEventListener('click', () => { adding = false; closeGate(); });
+  $('gForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('gName').value.trim(), pin = $('gPin').value;
+    if (pin !== $('gPin2').value) return gateMsg("The two PINs don't match.");
+    const r = await window.pywebview.api.add_person(name, pin);
+    if (!r.ok) return gateMsg(r.msg);
+    setupUid = r.uid;
+    if (r.has_face) { toast(`I already know ${r.name}'s face.`); setupTheme(r.name); }
+    else setupFace(r.name);
+  });
+}
+
+function setupFace(name) {
+  gateView(`<h3>Your face, ${esc(name)}</h3>
+    <p>Sit in good light, look at the camera and turn your head a little. I'll take about 20 pictures. They become a face template on this PC; the pictures themselves aren't kept.</p>
+    <div class="msg"></div>
+    <div class="row2"><button type="button" id="gSkip">Skip, use the PIN only</button><button class="go" type="button" id="gCam">Start the camera</button></div>`);
+  $('gSkip').addEventListener('click', () => setupTheme(name));
+  $('gCam').addEventListener('click', async () => {
+    gateView(`<h3>Learning your face…</h3><p>Keep looking at the camera and move your head slowly.</p><div class="msg"></div>`, true);
+    const ok = await window.pywebview.api.learn_face(setupUid);
+    if (!ok) setupFace(name);
+  });
+  setupFace.name_ = name;
+}
+
+function setupTheme(name) {
+  gateView(`<h3>Pick your colours</h3><p>You can change them later in Settings, or say "Nova, ice theme".</p>
+    <div class="chips" id="gThemes">${Object.keys(THEMES).map(t => `<button type="button" data-t="${t}" class="${t === theme ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+    <div class="row2"><button class="go" type="button" id="gDone">Finish</button></div>`);
+  $('gThemes').addEventListener('click', e => {
+    const b = e.target.closest('[data-t]');
+    if (!b) return;
+    applyTheme(b.dataset.t);
+    $('gThemes').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('gDone').addEventListener('click', () => {
+    window.pywebview.api.set_theme(theme);
+    closeGate();
+    say(adding ? `${name} is set up.` : `All set, ${name}. Just say "Nova" when you need me.`, 'hi');
+    adding = false;
+  });
+}
+
+function loginView(msg = '') {
+  const people = Object.entries(gateInfo.people || {});
+  gateView(`<h3>Nova is locked</h3><p>Look at the camera to unlock, or use your PIN.</p>
+    <div class="row2"><button class="go" type="button" id="gFace">Use my face</button></div>
+    <form id="gPinForm"><label for="gWho">Who are you?</label>
+    <select id="gWho">${people.map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join('')}</select>
+    <label for="gPinIn">PIN</label><input id="gPinIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+    <div class="msg">${esc(msg)}</div>
+    <div class="row2"><button type="submit">Unlock with PIN</button></div></form>`);
+  $('gFace').addEventListener('click', () => {
+    gateView(`<h3>Checking your face…</h3><p id="gPrompt">Look at the camera.</p><div class="msg"></div>
+      <div class="row2"><button type="button" id="gUsePin">Use my PIN instead</button></div>`, true);
+    $('gUsePin').addEventListener('click', () => loginView());
+    window.pywebview.api.login_face();
+  });
+  $('gPinForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const r = await window.pywebview.api.login_pin($('gWho').value, $('gPinIn').value);
+    $('gPinIn').value = '';
+    if (!r.ok) gateMsg(r.msg);
+  });
+}
+
+Object.assign(window.nova, {
+  showGate: g => showGate(g),
+  faceLearned: (ok, msg) => {
+    if (ok) { toast(msg); setupTheme(setupFace.name_ || ''); }
+    else { setupFace(setupFace.name_ || ''); gateMsg(msg); }
+  },
+  loginPrompt: t => { const el = $('gPrompt'); if (el) el.textContent = t[0].toUpperCase() + t.slice(1) + '.'; $('caption').textContent = t; },
+  loginFailed: msg => loginView(msg),
+  unlocked: (name, th) => {
+    closeGate();
+    if (th) applyTheme(th);
+    say(name ? `Welcome back, ${name}.` : 'Unlocked.', 'hi');
+  },
+});
+$('addPerson').addEventListener('click', () => { if (!desktop()) return toast('Adding people works in the desktop app.'); adding = true; setupName(); });
+$('lockNow').addEventListener('click', () => window.pywebview?.api?.lock_now?.());
+// remember the colours per person
+$('themeChips').addEventListener('click', e => { if (e.target.closest('[data-theme-name]')) window.pywebview?.api?.set_theme?.(theme); });
+
+async function startGate() {
+  if (!window.pywebview?.api?.gate) return;
+  try { showGate(await window.pywebview.api.gate()); } catch (e) { console.warn('gate', e); }
+}
+if (window.pywebview?.api?.gate) startGate(); else addEventListener('pywebviewready', startGate);
 
 // waveform: fake voice made of syllable bursts
 const wave = $('wave'), wctx = wave.getContext('2d');
