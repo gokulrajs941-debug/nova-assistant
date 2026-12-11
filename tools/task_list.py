@@ -71,16 +71,6 @@ quiz me / general knowledge question / history fact / science fact / how does X 
 calories in food / healthy snack idea / workout of the day / stretch routine / breathing exercise / meditation guide /
 gift ideas / name ideas / movie suggestion / book suggestion / travel tips / packing list / study tips / interview tips /
 code explanation / write a Python function / regex helper / SQL helper / Excel formula helper / explain an error message""",
-    "Fun": """flip a coin / roll a dice / roll two dice / random number / rock paper scissors / magic 8 ball / tell a joke /
-tell a riddle / fun fact / quote of the day / compliment me / motivate me / would you rather / truth or dare /
-trivia game / guess the number game / word of the day / tongue twister / count down from 10 / sing happy birthday /
-random colour / pick a movie at random / pick a restaurant at random / random name / dad joke / pun / knock knock joke /
-this day in history / random Wikipedia fact / horoscope (for fun)""",
-    "Text tools": """read the clipboard / clipboard to uppercase / clipboard to lowercase / clipboard to title case / count words /
-count characters / reverse text / remove extra spaces / remove line breaks / sort lines / remove duplicate lines /
-copy today's date / copy the time / copy my IP / generate a password / generate a UUID / URL encode / URL decode /
-base64 encode / base64 decode / make a slug / text to speech the clipboard / type my email address / type my address /
-type a signature / save clipboard to a note / clear the clipboard / pretty-print JSON in clipboard / CSV to table""",
     "Developer": """open VS Code / open this project in VS Code / git status / git pull / git log summary / new Python venv /
 pip list / pip install a package (confirm) / run a Python file / open Jupyter / open the Python docs / check if a port is free /
 kill a process on a port (confirm) / start a local web server / open localhost / ping a host / DNS lookup / traceroute /
