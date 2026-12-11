@@ -4,8 +4,24 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = SPECPATH + "\\.."
 
-datas = [
-    (ROOT + "\\models", "models"),                      # every model, incl. models\whisper\*
+import os, fnmatch
+
+# never shipped (Store version, 11 Dec): research-only FaceNet weights, the LFW-trained Siamese, old backups.
+# GOKUL's own data is in data\user, which is never in this list - tools\check_build.py checks dist\ afterwards.
+NOT_SHIPPED = ["facenet_vggface2.pt", "siamese.weights.npz", "recognition_facenet.json", "*_v1.*"]
+
+
+def model_files():
+    out = []
+    for folder, _, files in os.walk(ROOT + "\\models"):
+        rel = os.path.relpath(folder, ROOT)
+        for f in files:
+            if not any(fnmatch.fnmatch(f, pat) for pat in NOT_SHIPPED):
+                out.append((os.path.join(folder, f), rel))
+    return out
+
+
+datas = model_files() + [                                # every model except NOT_SHIPPED, incl. models\whisper\*
     (ROOT + "\\assistant\\ui\\nova.html", "assistant\\ui"),
     (ROOT + "\\assistant\\ui\\lib", "assistant\\ui\\lib"),
     (ROOT + "\\data\\processed\\intents_train.jsonl", "data\\processed"),     # for the weekly retrain
@@ -15,7 +31,7 @@ binaries, hidden = [], []
 
 # packages that load files / plugins at runtime - grab all of them
 for pkg in ["silero_vad", "mediapipe", "webview", "sounddevice", "_sounddevice_data", "soundfile",
-            "_soundfile_data", "edge_tts", "facenet_pytorch", "screen_brightness_control", "pycaw",
+            "_soundfile_data", "screen_brightness_control", "pycaw",
             "comtypes", "clr_loader", "pythonnet", "librosa", "keras",
             "bitsandbytes", "accelerate"]:        # the brain (16): 4-bit CUDA kernels live in bitsandbytes
     try:
@@ -46,7 +62,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=hidden,
-    excludes=["kernels", "tensorflow", "jax", "IPython", "jupyter", "notebook", "pytest", "tkinter",
+    excludes=["kernels", "edge_tts", "facenet_pytorch", "tensorflow", "jax", "IPython", "jupyter", "notebook", "pytest", "tkinter",
               "pandas"],     # sklearn is needed now - the plugin finder uses its TF-IDF (11 Dec)
     noarchive=False,
 )

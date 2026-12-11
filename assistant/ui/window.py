@@ -76,17 +76,17 @@ class Api:
             from assistant.face.guard import grab_faces, models
             from assistant.actions.face import camera
             try:
-                self.js("faceScan")
-                crops = grab_faces(camera(), n=20, seconds=15, live=self.face_frame)
+                self._app.js("faceScan")
+                crops = grab_faces(camera(), n=20, seconds=15, live=self._app.face_frame)
                 if len(crops) < 10:
-                    self.js("faceLearned", False, "I couldn't get a clear look. Sit in good light with one face in view and try again.")
+                    self._app.js("faceLearned", False, "I couldn't get a clear look. Sit in good light with one face in view and try again.")
                     return
                 models()[1].enroll(uid, crops)
-                self.js("faceLearned", True, "Got it. I'll know your face from now on.")
+                self._app.js("faceLearned", True, "Got it. I'll know your face from now on.")
             except Exception as e:
-                self.js("faceLearned", False, f"The camera didn't work: {e}")
+                self._app.js("faceLearned", False, f"The camera didn't work: {e}")
             finally:
-                self.js("faceResult", True, "")
+                self._app.js("faceResult", True, "")
         threading.Thread(target=go, daemon=True).start()
         return True
 
@@ -96,18 +96,18 @@ class Api:
             from assistant.actions.face import camera
             try:
                 if not models()[1].known():
-                    self.js("loginFailed", "No face is set up yet. Use your PIN.")
+                    self._app.js("loginFailed", "No face is set up yet. Use your PIN.")
                     return
-                name, why = verify(camera(), on_prompt=lambda t: self.js("loginPrompt", t))
+                name, why = verify(camera(), on_prompt=lambda t: self._app.js("loginPrompt", t))
                 if name and self._app.users.face_ok(name):
                     self._app.unlock()
                 else:
-                    self.js("loginFailed", {"no camera": "I can't open the camera. Use your PIN.",
+                    self._app.js("loginFailed", {"no camera": "I can't open the camera. Use your PIN.",
                                             "not live": "I need you to blink or move a little. Try again.",
                                             "more than one face": "Just one face, please."}
                             .get(why, "I don't recognise this face. Try again or use your PIN."))
             except Exception as e:
-                self.js("loginFailed", f"Face check failed: {e}")
+                self._app.js("loginFailed", f"Face check failed: {e}")
         threading.Thread(target=go, daemon=True).start()
         return True
 
