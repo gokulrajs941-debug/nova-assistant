@@ -148,13 +148,17 @@ class Brain:
                                       pad_token_id=self.tok.eos_token_id)
         return self.tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip()
 
-    def ask(self, text):
-        """-> ("do", plain command) | ("say", answer) | (None, why) when it can't run"""
+    def ask(self, text, options=""):
+        """-> ("do", plain command) | ("say", answer) | (None, why) when it can't run
+        options: a few more task examples that might fit (the plugin finder's closest guesses)"""
         with self.lock:
             if not self.load():
                 return None, "no room on the GPU"
             self.last_used = time.time()
-            msgs = [{"role": "system", "content": SYSTEM}]
+            system = SYSTEM
+            if options:
+                system += "\n\nMore PC tasks that might fit this request (DO with one of these lines, changing the details if needed):\n" + options
+            msgs = [{"role": "system", "content": system}]
             for user, nova in EXAMPLES:
                 msgs += [{"role": "user", "content": user}, {"role": "assistant", "content": nova}]
             for user, nova in self.history[-3:]:

@@ -77,6 +77,8 @@ class Nova:
         self.checker = WhisperCheck(asr=self.asr.asr)       # same Whisper, loaded once
         self.wake = WakeWordDetector()
         self.nlu, self.slots = IntentClassifier(), SlotTagger()
+        self.finder_lock = threading.Lock()
+        self.finder = None             # plugin task finder, built on first use (or by start() in the background)
         self.speaker = Speaker() if speak else None
         self.run_action = run
         self.pending = None           # (intent, text, slots) waiting for a yes / no
@@ -171,10 +173,10 @@ class Nova:
                 self.history.append((text, f"fix:{intent}", reply))
                 return f"Got it, I'll remember that. {reply}"
 
-        intent, conf = self.nlu(text)
+        intent, conf = self.route(text)
         if FACE_REGISTER.search(text):     # the intent model mixes "register my face" up with who_am_i (11 Dec)
             intent, conf = "register_face", 1.0
-        slots = self.slots(text, intent) if intent != "unknown" else {}
+        slots = self.slots(text, intent) if intent != "unknown" and not intent.startswith("p:") else {}
         self.log(f"      -> {intent} ({conf:.2f}) {slots}")
         self.last_heard = text
         if intent == "unknown":
@@ -188,6 +190,40 @@ class Nova:
                 self.asking = (intent, text)     # the task wants more info, next thing I say is the answer
         self.history.append((text, intent, reply))
         return reply
+
+    # ---- which task: the 50 trained ones, or a plugin ----
+    def get_finder(self):
+        with self.finder_lock:             # start() builds it in the background - don't build it twice
+            return self._build_finder()
+
+    def _build_finder(self):
+        if self.finder is None:
+            from assistant.plugins.finder import Finder
+            t = time.time()
+            self.finder = Finder()
+            self.log(f"      (task finder ready: {len(self.finder.labels)} example sentences, {time.time() - t:.1f} s)")
+        return self.finder
+
+    def route(self, text):
+        """-> (intent, conf). intent is "p:<task>" when a plugin fits better than the trained model.
+        Rules picked on 40 new phrasings + the 114 real test sentences (11 Dec, PROJECT_NOTES):
+        a plugin wins when its examples are about as close as the closest core sentence - but if the
+        trained model is really sure (90%+), the plugin has to be clearly closer."""
+        intent, conf = self.nlu(text)
+        f = self.get_finder()
+        scores = f.scores(text)
+        core = float(scores[f.labels == "core"].max()) if (f.labels == "core").any() else 0.0
+        best = f.top(text, 1)
+        if not best:
+            return intent, conf
+        name, ps = best[0]
+        if ps < 0.45:
+            return intent, conf
+        sure = intent not in ("unknown", "chat") and conf >= 0.9
+        if (sure and ps >= core + 0.15) or (not sure and ps >= core - 0.05):
+            self.log(f"      (plugin {name} {ps:.2f} beat {intent} {conf:.2f}, closest core sentence {core:.2f})")
+            return "p:" + name, ps
+        return intent, conf
 
     def do(self, intent, text, slots, confirmed=False):
         if intent in config.FACE_CHECK_FOR and self.face_lock_on() and not confirmed:
@@ -216,7 +252,10 @@ class Nova:
         """the small language model, for things the intent model doesn't know. None if it can't run"""
         if self.brain is None:
             return None
-        kind, out = self.brain.ask(text)
+        # the 5 closest plugin tasks go in the prompt, so the brain can pick one of them too
+        from assistant.plugins import TASKS
+        options = "\n".join(TASKS[n].says[0] for n, _ in self.get_finder().top(text, 5))
+        kind, out = self.brain.ask(text, options)
         if kind is None:
             if not getattr(self, "told_no_room", False):     # say it once, not every time
                 self.told_no_room = True
@@ -224,12 +263,12 @@ class Nova:
             return None
         self.log(f"      brain {self.brain.last_time:.1f} s: {kind} {out!r}")
         if kind == "do":                       # it rewrote my request as a plain command
-            intent, conf = self.nlu(out)
+            intent, conf = self.route(out)
             if intent == "unknown" and " and " in out:       # "open spotify and play a song" -> do the first part
                 out = out.split(" and ")[0]
-                intent, conf = self.nlu(out)
+                intent, conf = self.route(out)
             if intent not in ("unknown", "chat"):
-                slots = self.slots(out, intent)
+                slots = self.slots(out, intent) if not intent.startswith("p:") else {}
                 self.log(f"      -> {intent} ({conf:.2f}) {slots}")
                 if intent in ("brightness", "volume"):     # keep my own words for the up/down words: "dark" -> brighter
                     out = f"{out} ({text})"
@@ -240,6 +279,7 @@ class Nova:
     def start(self):
         """background bits: reminders, and face lock if it was on last time"""
         self.scheduler.start()
+        threading.Thread(target=self.get_finder, daemon=True).start()     # ~4 s, so not on the first command
         if self.learn.retrain_due():
             threading.Thread(target=self.weekly_retrain, daemon=True).start()
         if self.face_lock_on():

@@ -36,7 +36,8 @@ hidden += collect_submodules("transformers.models.whisper")
 hidden += collect_submodules("transformers.models.distilbert")
 hidden += collect_submodules("transformers.models.granite")
 hidden += ["transformers.integrations.bitsandbytes", "transformers.quantizers.quantizer_bnb_4bit"]
-hidden += collect_submodules("assistant")
+hidden += collect_submodules("assistant")      # includes assistant.plugins.* (found with pkgutil at start)
+hidden += collect_submodules("sklearn.feature_extraction") + ["sklearn.preprocessing"]
 hidden += ["transformers.pipelines.automatic_speech_recognition"]
 
 a = Analysis(
@@ -46,7 +47,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hidden,
     excludes=["kernels", "tensorflow", "jax", "IPython", "jupyter", "notebook", "pytest", "tkinter",
-              "sklearn", "pandas"],
+              "pandas"],     # sklearn is needed now - the plugin finder uses its TF-IDF (11 Dec)
     noarchive=False,
 )
 pyz = PYZ(a.pure)
