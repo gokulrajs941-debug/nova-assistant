@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from .base import add, start, launch
+from .base import add, start, launch, shell_folder, SCREENSHOTS
 
 HOME = Path.home()
 LOCAL = Path(os.environ.get("LOCALAPPDATA", HOME / "AppData/Local"))
@@ -54,7 +54,7 @@ TOOLS = {
     "program_files": (["explorer", os.environ.get("ProgramFiles", r"C:\Program Files")], "Program Files", ["program files"]),
     "user_folder": (["explorer", str(HOME)], "your user folder", ["my user folder", "home folder"]),
     "onedrive_folder": (["explorer", os.environ.get("OneDrive", str(HOME / "OneDrive"))], "OneDrive", ["onedrive folder", "onedrive"]),
-    "screenshots_folder": (["explorer", str(PICTURES / "Screenshots")], "your Screenshots", ["screenshots folder", "my screenshots"]),
+    "screenshots_folder": (["explorer", str(shell_folder(SCREENSHOTS, "Pictures/Screenshots"))], "your Screenshots", ["screenshots folder", "my screenshots"]),
     "camera_roll": (["explorer", str(PICTURES / "Camera Roll")], "the Camera Roll", ["camera roll", "webcam photos"]),
     "recent_files": (["explorer", "shell:recent"], "recent files", ["recent files", "files i opened lately"]),
     "network_folder": (["explorer", "shell:NetworkPlacesFolder"], "Network", ["network folder", "other computers on the network"]),

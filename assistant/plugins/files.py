@@ -65,7 +65,8 @@ def newest_download(text):
 
 @task("newest_screenshot", "open my last screenshot", "show the newest screenshot", group="files")
 def newest_screenshot(text):
-    folder = PLACES["pictures"] / "Screenshots"
+    from .base import shell_folder, SCREENSHOTS
+    folder = shell_folder(SCREENSHOTS, "Pictures/Screenshots")
     fs = sorted(files(folder), key=lambda f: f.stat().st_mtime) if folder.exists() else []
     if not fs:
         return "I can't find any screenshots."

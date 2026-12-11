@@ -20,21 +20,25 @@ sys.path.insert(0, str(ROOT))
 import assistant.plugins as plugins           # noqa: E402
 from assistant.plugins import TASKS, run      # noqa: E402
 
-# keys that mean the same in every app, so an app pack repeating them is a copy
+# keys that mean the same in every app (undo, redo, copy, paste, cut, select all) - an app pack repeating one of these is
+# a copy. Other keys mean different things in different apps (Ctrl+B = bold in Word, sidebar in VS Code),
+# so those count as different tasks.
 ANY_APP = "any"
+UNIVERSAL = {"ctrl+z", "ctrl+y", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a"}    # Ctrl+S is shuffle in Spotify, Ctrl+0 hides a column in Excel...
 
 
 def check_different():
     seen, dupes = {}, []
-    for t in TASKS.values():
+    # works-everywhere shortcuts first, so app packs are compared against them whatever order files load in
+    for t in sorted(TASKS.values(), key=lambda t: not (t.does[:2] == ("keys", ANY_APP))):
         d = t.does
         if d[0] == "code":
             continue                            # hand-written function - unique by itself
-        key = d
-        if d[0] == "keys" and d[1] != ANY_APP:
+        key = tuple(str(x).lower() for x in d)       # shell:fonts and shell:Fonts are the same folder
+        if d[0] == "keys" and d[1] != ANY_APP and d[2] in UNIVERSAL:
             # the same keys as a works-everywhere shortcut = a copy of it
-            if ("keys", ANY_APP, d[2]) in seen:
-                dupes.append((t.name, seen[("keys", ANY_APP, d[2])], d))
+            if ("keys", ANY_APP, d[2].lower()) in seen:
+                dupes.append((t.name, seen[("keys", ANY_APP, d[2].lower())], d))
                 continue
         if key in seen:
             dupes.append((t.name, seen[key], d))

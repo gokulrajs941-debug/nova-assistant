@@ -1,5 +1,6 @@
 """Developer: my own coding bits. Everything here only reads or opens things - installs and kills ask first."""
 import json
+import shutil
 import os
 import re
 import socket
@@ -128,6 +129,8 @@ def open_wsl(text):
 
 @task("docker_ps", "docker ps", "which containers are running", group="developer", safe=True)
 def docker_ps(text):
+    if not shutil.which("docker"):
+        return "Docker isn't installed on this PC."
     out = run_cmd(["docker", "ps", "--format", "{{.Names}}"])
     return f"Running: {', '.join(out.splitlines())}." if out else "No containers running, or Docker isn't on."
 

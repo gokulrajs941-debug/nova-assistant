@@ -36,6 +36,21 @@ def add(name, fn, says, group, confirm=False, question="", does=None, safe=False
     task(name, *says, group=group, confirm=confirm, question=question, does=does, safe=safe)(fn)
 
 
+def shell_folder(name, fallback):
+    """where Windows really keeps a user folder - OneDrive often moves them (and renames: "Screenshots 1")"""
+    import winreg
+    from pathlib import Path
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            return Path(os.path.expandvars(winreg.QueryValueEx(k, name)[0]))
+    except OSError:
+        return Path.home() / fallback
+
+
+SCREENSHOTS = "{B7BEDE81-DF94-4682-A7D8-57A52620B86F}"
+
+
 def run(name, text, confirmed=False):
     """-> (reply, needs_confirm), same shape as actions.run"""
     t = TASKS.get(name)
@@ -154,6 +169,13 @@ def vk(key):
     raise ValueError(key)
 
 
+def press_seq(spec):
+    """chords one after another: "ctrl+k z" = Ctrl+K, let go, then Z (VS Code style)"""
+    for chord in spec.split():
+        press(*chord.split("+"))
+        time.sleep(0.05)
+
+
 def press(*keys):
     import ctypes
     u = ctypes.windll.user32
@@ -203,3 +225,22 @@ def window_title():
     buf = ctypes.create_unicode_buffer(512)
     u.GetWindowTextW(h, buf, 512)
     return buf.value
+
+
+def app_keys(app, titles, table, group, launch_hint=""):
+    """a pack of shortcuts for one app: table = {name: (keys, reply, [sentences])}.
+    The app's window is brought to the front first (shortcuts only go to the window in front)."""
+    def make(keys, reply):
+        def go(text):
+            if not any(t.lower() in window_title().lower() for t in titles) and not focus(*titles):
+                return f"{app} isn't open.{' ' + launch_hint if launch_hint else ''}"
+            if isinstance(keys, str):
+                press_seq(keys)          # "ctrl+k z"
+            else:
+                press(*keys)
+            return reply
+        return go
+
+    for name, (keys, reply, says) in table.items():
+        combo = keys if isinstance(keys, str) else "+".join(keys)
+        add(name, make(keys, reply), says, group, does=("keys", app.lower(), combo))

@@ -1,6 +1,10 @@
 """PC control + media: things that are really a keyboard shortcut. Works in whatever app is in front.
 "new tab", "zoom in", "undo that", "show the desktop", "next desktop"."""
-from .base import add, press
+from .base import add, press, window_title
+
+# shortcuts that mean different things in different apps -> (app it belongs to, words in that app's window title)
+ONLY_IN = {"incognito": ("browser", ["chrome", "edge", "firefox", "brave", "opera"]),
+           "new_folder": ("explorer", ["file explorer", "this pc", "downloads", "documents", "desktop", "pictures"])}
 
 # name -> (keys, reply, things I'd say)
 KEYS = {
@@ -83,8 +87,12 @@ KEYS = {
 }
 
 
-def make(keys, reply):
+def make(keys, reply, only=None):
     def go(text):
+        if only:
+            app, words = only
+            if not any(w in window_title().lower() for w in words):
+                return f"That only works with {'a browser' if app == 'browser' else 'File Explorer'} in front."
         press(*keys)
         return reply
     return go
@@ -92,4 +100,5 @@ def make(keys, reply):
 
 for name, (keys, reply, says) in KEYS.items():
     group = "shortcuts" if name not in ("stop_media", "previous_track", "mute_sound") else "media"
-    add(name, make(keys, reply), says, group, does=("keys", "any", "+".join(keys)))
+    app = ONLY_IN.get(name, ("any",))[0]
+    add(name, make(keys, reply, ONLY_IN.get(name)), says, group, does=("keys", app, "+".join(keys)))
