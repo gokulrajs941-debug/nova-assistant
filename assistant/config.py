@@ -6,6 +6,10 @@ NEWS_REGION = "GB"            # Google News edition: GB, IN, US...
 TRANSLATE_FROM = "en"
 
 # Nova's voice (08). Neural voices need internet; the offline one is Windows' own.
+# "piper" = offline Cori voice (models/tts, free to sell - the Store version uses this)
+# "edge"  = Sonia through Microsoft's online edge-tts service (nicer, but not licensed for selling)
+TTS_ENGINE = "piper"
+PIPER_VOICE = "en_GB-cori-high"
 VOICE = "en-GB-SoniaNeural"
 VOICE_RATE = "+5%"            # a bit quicker than normal
 TAMIL_VOICE = "ta-IN-PallaviNeural"

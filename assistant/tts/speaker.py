@@ -1,8 +1,10 @@
 """Nova's voice.
 
-Main voice: Microsoft's neural voices through edge-tts (free, no key, ~0.6 s, sounds human).
-It needs internet and sends the reply text to Microsoft to be spoken.
-No internet -> falls back to Windows' own voice (Zira / David), ~1 s.
+Main voice (config.TTS_ENGINE = "piper"): Piper with the Cori voice, fully offline, free to sell.
+piper.exe stays running in the background, so each sentence is ~0.3x real time after the first.
+Old main voice ("edge"): Sonia through edge-tts - needs internet, sends the text to Microsoft and isn't
+licensed for a paid app, so the Store version doesn't use it.
+If both fail -> Windows' own voice (Zira / David), ~1 s.
 
     speaker = Speaker()
     speaker.say("Volume set to 40 percent.")       # blocks until done
@@ -12,7 +14,9 @@ Tamil words in a reply (from translate) are spoken with a Tamil voice, the rest 
 Short replies that come up a lot ("Okay.", "Noted.") are cached on disk, so they're instant.
 """
 import io
+import os
 import re
+import subprocess
 import asyncio
 import hashlib
 import tempfile
@@ -26,6 +30,43 @@ import soundfile as sf
 
 from .. import config
 from ..actions.winutil import powershell
+from assistant.paths import MODELS
+
+
+class Piper:
+    """one piper.exe for the whole app: a line of text in, the path of a wav file out"""
+
+    def __init__(self, voice):
+        folder = MODELS / "tts"
+        self.out = Path(tempfile.gettempdir()) / "nova_piper"
+        self.out.mkdir(exist_ok=True)
+        self.lock = threading.Lock()
+        self.proc = subprocess.Popen(
+            [str(folder / "piper" / "piper.exe"), "--model", str(folder / f"{voice}.onnx"),
+             "--output_dir", str(self.out), "--length_scale", "0.95"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    def speak(self, text):
+        with self.lock:
+            self.proc.stdin.write(" ".join(text.split()) + "\n")
+            self.proc.stdin.flush()
+            path = self.proc.stdout.readline().strip()
+        if not path:
+            raise RuntimeError("piper stopped")
+        audio, sr = sf.read(path, dtype="float32")
+        os.remove(path)
+        return audio, sr
+
+
+_piper = None
+
+
+def piper():
+    global _piper
+    if _piper is None or _piper.proc.poll() is not None:
+        _piper = Piper(config.PIPER_VOICE)
+    return _piper
 
 _loop = None
 
@@ -76,8 +117,9 @@ def split_scripts(text):
 
 
 class Speaker:
-    def __init__(self, voice=None, rate=None, offline=False):
-        self.voice = voice or config.VOICE
+    def __init__(self, voice=None, rate=None, offline=False, engine=None):
+        self.engine = engine or config.TTS_ENGINE
+        self.voice = voice or (config.PIPER_VOICE if self.engine == "piper" else config.VOICE)
         self.rate = rate or config.VOICE_RATE
         self.offline = offline            # True = always use the Windows voice
         self.last_engine = None
@@ -135,7 +177,15 @@ class Speaker:
                 self.last_engine = "cache"
             else:
                 audio = None
-                if not self.offline:
+                if not self.offline and self.engine == "piper" and lang == "en":
+                    try:
+                        audio, sr = piper().speak(chunk)
+                        self.last_engine = "piper"
+                        if len(chunk) <= 40:
+                            sf.write(cached, audio, sr)
+                    except Exception:
+                        audio = None
+                elif not self.offline and self.engine == "edge":
                     try:
                         audio, sr = self._neural(chunk, voice)
                         self.last_engine = "neural"
