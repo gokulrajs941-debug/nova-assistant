@@ -4,7 +4,9 @@
     name, score = rec.who(crop)           # crop from FaceFinder.crop(); "unknown" below the threshold
     rec.enroll("priya", crops)            # task 32, register a new face - no retraining needed
 
-models/face/recognition.json says which embedder (facenet / siamese) and the threshold.
+models/face/recognition.json says which embedder (sface / facenet / siamese) and the threshold.
+sface (OpenCV Zoo, Apache 2.0) is the one Nova ships with - FaceNet's VGGFace2 weights are research only,
+so they can't go in the Store version (11 Dec).
 Templates (one averaged embedding per person) live in data/user/faces/<name>.npy.
 """
 import os
@@ -29,7 +31,9 @@ class Recognizer:
         self.faces_dir = Path(faces_dir)
         self.faces_dir.mkdir(parents=True, exist_ok=True)
 
-        if self.use == "facenet":
+        if self.use == "sface":
+            self.model = cv2.dnn.readNetFromONNX(str(Path(model_dir) / "face_recognition_sface_2021dec.onnx"))
+        elif self.use == "facenet":
             import torch
             from facenet_pytorch import InceptionResnetV1
             self.torch = torch
@@ -64,7 +68,11 @@ class Recognizer:
         crops = np.asarray(crops)
         if crops.ndim == 3:
             crops = crops[None]
-        if self.use == "facenet":
+        if self.use == "sface":
+            # whole 112 crop as it is (the tighter crops FaceNet liked scored worse here), RGB, 0-255
+            self.model.setInput(cv2.dnn.blobFromImages(list(crops), 1.0, (112, 112), (0, 0, 0), swapRB=True, crop=False))
+            e = self.model.forward().reshape(len(crops), -1)
+        elif self.use == "facenet":
             inner = self.cfg.get("inner_crop", 92)
             o = (112 - inner) // 2
             x = np.stack([cv2.resize(cv2.cvtColor(c[o:o + inner, o:o + inner], cv2.COLOR_BGR2RGB), (160, 160))
