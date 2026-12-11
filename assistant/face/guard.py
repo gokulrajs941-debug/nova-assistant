@@ -58,6 +58,29 @@ def models():
     return _models["finder"], _models["rec"], _models["mesh"]
 
 
+# the hologram window sets these to show the scan live. frames only go to that window, never to disk.
+ON_FRAME = None     # ON_FRAME(jpeg data url) about 4 times a second
+ON_DONE = None      # ON_DONE(name or None) when the check ends
+
+
+def live_frame(frame, face):
+    """a small mirrored square around the face (or the middle of the picture) as a jpeg data url"""
+    import base64
+    h, w = frame.shape[:2]
+    if face:
+        x, y, fw, fh = face["box"]
+        side = int(max(fw, fh) * 1.8)
+        cx, cy = x + fw // 2, y + fh // 2
+    else:
+        side, cx, cy = min(h, w), w // 2, h // 2
+    side = min(side, h, w)
+    x0 = max(0, min(w - side, cx - side // 2))
+    y0 = max(0, min(h - side, cy - side // 2))
+    crop = cv2.resize(cv2.flip(frame[y0:y0 + side, x0:x0 + side], 1), (320, 320))
+    ok, jpg = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return "data:image/jpeg;base64," + base64.b64encode(jpg).decode() if ok else None
+
+
 def verify(cam, on_prompt=print, show=False, need=0.7):
     """who is it + are they real. on_prompt(text) gets "blink" etc. so Nova can say it.
     returns (name, "ok") or (None, reason)"""
@@ -65,7 +88,19 @@ def verify(cam, on_prompt=print, show=False, need=0.7):
     ch = Challenge()
     on_prompt(ch.prompt)
     said = ch.prompt
-    names, start = [], time.time()
+    names, start, sent = [], time.time(), 0.0
+    try:
+        return _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent)
+    finally:
+        if ON_DONE:
+            try:
+                ON_DONE(getattr(verify, "result", None))
+            except Exception:
+                pass
+
+
+def _check(cam, on_prompt, show, need, finder, rec, mesh, ch, said, names, start, sent):
+    verify.result = None
     while ch.state == "waiting":
         frame = cam.read()
         if frame is None:
@@ -76,6 +111,14 @@ def verify(cam, on_prompt=print, show=False, need=0.7):
         if faces:
             name, _ = rec.who(finder.crop(frame, faces[0]))
             names.append(name)
+        if ON_FRAME and time.time() - sent > 0.25:
+            sent = time.time()
+            try:
+                url = live_frame(frame, faces[0] if faces else None)
+                if url:
+                    ON_FRAME(url)
+            except Exception:
+                pass        # the window closing mid-scan shouldn't break the face check
         ch.push(mesh.measure(frame), time.time() - start)
         if ch.prompt != said and ch.state == "waiting":
             said = ch.prompt
@@ -96,6 +139,7 @@ def verify(cam, on_prompt=print, show=False, need=0.7):
         return None, "don't know you"
     if ch.state != "passed":
         return None, "not live"           # right face but no blink / turn = photo or video
+    verify.result = best
     return best, "ok"
 
 
