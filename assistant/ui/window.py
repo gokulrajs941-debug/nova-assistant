@@ -41,7 +41,9 @@ class Api:
     def face_scan(self):
         # the face button on the screen: the real camera + liveness check, same as saying "who am i"
         if self._app.nova is None:
+            print("face button: Nova is still loading")
             return False
+        self._app.nova.log("      (face button pressed)")
         threading.Thread(target=self._app.nova.handle_text, args=("who am i",), daemon=True).start()
         return True
 
