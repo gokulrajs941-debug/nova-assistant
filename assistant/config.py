@@ -8,6 +8,8 @@ TRANSLATE_FROM = "en"
 # Nova's voice (08). Neural voices need internet; the offline one is Windows' own.
 # "piper" = offline Cori voice (models/tts, free to sell - the Store version uses this)
 # "edge"  = Sonia through Microsoft's online edge-tts service (nicer, but not licensed for selling)
+VERSION = "1.2.0"
+SUPPORT_EMAIL = "novasupport96@gmail.com"     # public support inbox (11 Dec)
 TTS_ENGINE = "piper"
 PIPER_VOICE = "en_GB-cori-high"
 VOICE = "en-GB-SoniaNeural"

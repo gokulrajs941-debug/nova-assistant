@@ -143,6 +143,9 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
 #gate .row2{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 #gate .row2 button{flex:1}
 #gate .go{background:var(--c);color:#02121c;border-color:transparent}
+#gate details.fix{margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05)}
+#gate details.fix summary{cursor:pointer}
+#gate details.fix p{margin:6px 0 0;opacity:.85;font-size:14px}
 #gate .msg{min-height:20px;margin-top:10px;font-size:14px;color:#ffd0a0}
 #gate.cam{background:transparent;backdrop-filter:none;place-items:end center;pointer-events:none}
 #gate.cam .card{margin-bottom:18px;pointer-events:auto}
@@ -244,14 +247,14 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
     <button id="replayIntro">Replay startup</button>
   </div>
   <h4>Help</h4>
-  <div class="chips"><button id="keysBtn">Keyboard shortcuts</button></div>
+  <div class="chips"><button id="helpBtn">Help &amp; support</button><button id="keysBtn">Keyboard shortcuts</button></div>
   <h4>People</h4>
   <div class="chips"><button id="addPerson">Add a person</button><button id="updateFace">Update my face</button><button id="lockNow">Lock Nova</button></div>
   <p>Each person on this PC has their own face, PIN and colours. Faces and PINs stay on this PC.</p>
   <h4>Data</h4>
   <div class="chips"><button id="clearChat">Clear chat</button><button id="clearNotes">Forget my notes</button></div>
   <h4>About</h4>
-  <p>Commands you type or say go to Nova on this PC (<code>pywebview.api.handle_command</code>), and Nova drives this screen through <code>window.nova</code>. The face scan uses your webcam through Nova's own face check. Nothing leaves the PC.</p>
+  <p id="aboutText">Nova runs on this PC. Your voice, face and PIN never leave it. Web look-ups (weather, news, search) only happen when you ask for them.</p>
 </aside>
 
 <script type="importmap">
@@ -2521,7 +2524,9 @@ function loginView(msg = '') {
     <select id="gWho">${people.map(([id, p]) => `<option value="${esc(id)}">${esc(p.name)}</option>`).join('')}</select>
     <label for="gPinIn">PIN</label><input id="gPinIn" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
     <div class="msg">${esc(msg)}</div>
-    <div class="row2"><button type="submit">Unlock with PIN</button></div></form>`);
+    <div class="row2"><button type="submit">Unlock with PIN</button></div></form>
+    <p style="text-align:center;margin-top:10px"><a href="#" id="gHelp">Need help?</a></p>`);
+  $('gHelp').onclick = e => { e.preventDefault(); helpView(); helpFromLogin = true; };
   $('gFace').addEventListener('click', () => {
     gateView(`<h3>Checking your face…</h3><p id="gPrompt">Look at the camera.</p><div class="msg"></div>
       <div class="row2"><button type="button" id="gUsePin">Use my PIN instead</button></div>`, true);
@@ -2565,6 +2570,31 @@ $('updateFace').addEventListener('click', async () => {
   gateView(`<h3>Updating your face…</h3><p>Look at the camera in your usual light and move your head slowly.</p><div class="msg"></div>`, true);
   if (!(await window.pywebview.api.update_my_face())) { updatingFace = false; closeGate(); toast('Unlock Nova first.'); }
 });
+// ---------- help & support: a few fixes + a way to email me (nothing is sent by itself) ----------
+const FIXES = [
+  ['Nova doesn\'t hear me', 'Check Windows Settings > Privacy & security > Microphone is on for desktop apps, then say "Nova" clearly and wait for the ring.'],
+  ['Face unlock fails', 'Sit facing the camera in good light and do what it asks. If it keeps failing, unlock with your PIN, then Settings > Update my face.'],
+  ['I forgot my PIN', 'If your face is set up, use "Use my face". Otherwise ask another person on this PC to unlock, or reinstall and set up again.'],
+  ['Wrong task ran', 'Say it again in other words, or type it. Nova learns from corrections.'],
+  ['No voice', 'Check the volume and that Spoken replies is on in Settings.'],
+];
+let helpFromLogin = false;
+async function helpView() {
+  const info = desktop() ? await window.pywebview.api.help_info() : { version: 'web', email: 'novasupport96@gmail.com' };
+  gateView(`<h3>Help &amp; support</h3>
+    ${FIXES.map(([q, a]) => `<details class="fix"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}
+    <p style="margin-top:14px">Still stuck? Email <b>${esc(info.email)}</b>. Your mail app opens with a new email - you write it and press send.</p>
+    <button class="go" id="hMail">Contact support</button>
+    <button id="hClose">Close</button>
+    <div class="msg"></div>
+    <p style="opacity:.6;font-size:12px;margin-top:10px">Nova ${esc(info.version)} · Your voice, face and PIN stay on this PC.</p>`);
+  $('hClose').onclick = () => { if (helpFromLogin) { helpFromLogin = false; loginView(); } else closeGate(); };
+  $('hMail').onclick = async () => {
+    const ok = desktop() && await window.pywebview.api.contact_support();
+    if (!ok) gateMsg(`No mail app opened. Write to ${info.email} from your email.`);
+  };
+}
+$('helpBtn').addEventListener('click', helpView);
 $('lockNow').addEventListener('click', () => window.pywebview?.api?.lock_now?.());
 // remember the colours per person
 $('themeChips').addEventListener('click', e => { if (e.target.closest('[data-theme-name]')) window.pywebview?.api?.set_theme?.(theme); });

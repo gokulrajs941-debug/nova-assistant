@@ -135,6 +135,23 @@ class Api:
             self._app.unlock()
         return {"ok": ok, "msg": msg}
 
+    def help_info(self):
+        from .. import config
+        return {"version": config.VERSION, "email": config.SUPPORT_EMAIL}
+
+    def contact_support(self):
+        """opens the mail app with a new email to support - nothing is sent, the person writes and sends it"""
+        import os, platform
+        from urllib.parse import quote
+        from .. import config
+        body = (f"Hi Nova support,\n\nWhat happened:\n\n\n---\nNova {config.VERSION} | "
+                f"Windows {platform.release()} ({platform.version()})\n")
+        try:
+            os.startfile(f"mailto:{config.SUPPORT_EMAIL}?subject={quote('Nova help')}&body={quote(body)}")
+            return True
+        except OSError:
+            return False        # no mail app set up - the page shows the address to copy instead
+
     def lock_now(self):
         self._app.lock()
         return True
