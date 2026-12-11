@@ -183,7 +183,8 @@ class Brain:
             if not self.load():
                 return None, getattr(self, "why", "no room on the GPU")
             self.last_used = time.time()
-            system = SYSTEM
+            from assistant.core.users import me_name
+            system = SYSTEM.replace("Gokul", me_name("the user"))      # whoever is logged in (Store version)
             if options:
                 system += "\n\nMore PC tasks that might fit this request (DO with one of these lines, changing the details if needed):\n" + options
             msgs = [{"role": "system", "content": system}]

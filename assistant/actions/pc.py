@@ -241,9 +241,11 @@ def system_status(text, slots):
 FOLDERS = {
     "downloads": HOME / "Downloads", "documents": HOME / "Documents", "desktop": HOME / "Desktop",
     "pictures": HOME / "Pictures", "music": HOME / "Music", "videos": HOME / "Videos",
-    "speech": Path("D:/speech"), "project": Path("D:/speech"), "d drive": Path("D:/"),
+    "d drive": Path("D:/"),
     "c drive": Path("C:/"), "recycle bin": "shell:RecycleBinFolder",
 }
+if Path("D:/speech").exists():          # my own project folder - only on my PC, not on a customer's
+    FOLDERS["speech"] = FOLDERS["project"] = Path("D:/speech")
 
 
 @action("open_folder")

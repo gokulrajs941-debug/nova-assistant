@@ -45,7 +45,8 @@ def register_face(text, slots):
     person = re.sub(r"'s$", "", (slots.get("person") or "").strip().lower())    # "gokul's face" -> gokul
     if not person and re.search(r"\bmy\b|\bme\b", text.lower()):
         from assistant import config
-        person = config.OWNER_NAME        # "register my face" -> the owner
+        from assistant.core.users import ME
+        person = ME["id"] or config.OWNER_NAME        # "register my face" -> whoever is logged in
     if not person:
         return "Whose face should I learn? Say something like: register Priya."
     if models()[1].known():

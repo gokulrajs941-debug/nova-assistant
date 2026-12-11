@@ -165,7 +165,8 @@ def tongue_twister(text):
 
 @task("happy_birthday", "sing happy birthday", "it's my birthday", group="fun")
 def happy_birthday(text):
-    return "Happy birthday to you, happy birthday to you, happy birthday dear Gokul, happy birthday to you!"
+    from assistant.core.users import me_name
+    return f"Happy birthday to you, happy birthday to you, happy birthday dear {me_name('friend')}, happy birthday to you!"
 
 
 @task("count_down", "count down from 10", "countdown from five", group="fun")

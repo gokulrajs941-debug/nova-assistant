@@ -28,11 +28,29 @@ def user_id(name):
     return re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")[:30]
 
 
+# who is logged in, for the rest of Nova (the brain's prompt, "register my face", happy birthday...)
+ME = {"id": None, "name": None}
+
+
+def me_name(default="there"):
+    return ME["name"] or default
+
+
 class Users:
     def __init__(self):
         self.data = load("users", {"people": {}})
         self.tries, self.blocked_until = 0, 0.0
-        self.current = None                 # who is logged in right now
+        self._current = None                # who is logged in right now
+
+    @property
+    def current(self):
+        return self._current
+
+    @current.setter
+    def current(self, uid):
+        self._current = uid
+        p = self.data["people"].get(uid) if uid else None
+        ME["id"], ME["name"] = (uid, p["name"]) if p else (None, None)
 
     def save(self):
         save("users", self.data)
