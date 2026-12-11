@@ -110,14 +110,24 @@ class Agent:
         """the yes / no after "Shall I go ahead?" -> reply, or None if it wasn't about the plan"""
         if not self.plan_waiting:
             return None
-        steps, asked = self.plan_waiting
+        steps, asked = self.plan_waiting[:2]
+        again = len(self.plan_waiting) > 2
         self.plan_waiting = None
         if time.time() - asked > 60:
             return None                            # too old - treat this as a new command
         from assistant.core.app import YES, NO
-        if YES.search(text.lower()) and not NO.search(text.lower()):
+        low = text.lower()
+        if YES.search(low) and not NO.search(low):
             return self.run_steps(steps)
-        return "Okay, I won't."
+        if NO.search(low):
+            return "Okay, I won't."
+        # Whisper heard "go ahead" as "go her go her kid" (11 Dec) - a short mumble gets one more ask
+        if len(low.split()) <= 5 and not again:
+            self.plan_waiting = (steps, time.time(), "asked again")
+            return "Sorry, was that a yes? Say yes or no."
+        if again:
+            return "Okay, I won't."
+        return None                                # a real new command - run it instead
 
     def run_steps(self, steps):
         done, skipped, failed = [], [], []

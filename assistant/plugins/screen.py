@@ -19,15 +19,15 @@ FOCUS_TEXT = "Focus session done. Take a short break."
 watch = {"start": None}
 
 
-SOUNDS_LIKE = {"amber": "ember", "ember": "ember", "emerald": "emerald", "ice": "ice", "aurora": "aurora"}
+SOUNDS_LIKE = {"amber": "ember", "ambar": "ember", "ember": "ember", "emerald": "emerald", "ice": "ice", "aurora": "aurora"}
 
 
 def which_theme(text):
-    # Whisper often writes "amber" for ember
+    # Whisper often writes "amber" or "ambar" for ember
     return next((t for w, t in SOUNDS_LIKE.items() if w in text.lower()), None)
 
 
-@task("nova_theme", "change your colours to ember", "ember theme for nova", "amber theme", "make nova ice blue", "nova colours to emerald",
+@task("nova_theme", "change your colours to ember", "ember theme for nova", "amber theme", "ambar theme", "amber mode", "make nova ice blue", "nova colours to emerald",
       "switch your colours to aurora", "change the hologram colours", "use the ice theme on your screen", group="nova")
 def nova_theme(text):
     name = which_theme(text)
