@@ -2,16 +2,24 @@ Nova - personal voice assistant
 Copyright (c) 2026 Gokul. All rights reserved.
 
 Everything Nova hears, sees and remembers stays on this PC. No account, no cloud storage.
-Your face template, notes, reminders and learned corrections are saved in
+Your face template, PIN (stored only as a salted hash), notes, reminders and learned corrections are saved in
 %LOCALAPPDATA%\Nova and are not deleted when you uninstall (delete that folder to remove them).
+Web look-ups (weather, news, search and similar) only happen when you ask for them.
+Privacy questions and support: novasupport96@gmail.com
 
-Spoken replies use Microsoft Edge's online voice; weather and currency look-ups use the internet.
-
-Nova includes open-source software and models under their own licences, among them:
-PyTorch (BSD), Hugging Face Transformers (Apache 2.0), OpenAI Whisper weights (MIT),
-DistilBERT (Apache 2.0), Silero VAD (MIT), MediaPipe (Apache 2.0), facenet-pytorch (MIT),
-three.js (MIT), IBM Granite 4.1 3B (Apache 2.0), Oxanium font (SIL OFL 1.1), pywebview (BSD).
-The FaceNet weights were trained on VGGFace2, whose terms limit use to non-commercial research -
-check this before selling Nova (see PROJECT_NOTES, Phase 12).
+Nova includes open-source software and models under their own licences:
+- PyTorch (BSD-3), Hugging Face Transformers (Apache 2.0), Keras (Apache 2.0), pywebview (BSD-3)
+- OpenAI Whisper small.en weights (MIT)
+- DistilBERT (Apache 2.0)
+- Silero VAD (MIT)
+- MediaPipe (Apache 2.0)
+- SFace face recognition model, OpenCV Zoo (Apache 2.0)
+- IBM Granite 4.1 3B (Apache 2.0)
+- three.js (MIT), Oxanium font (SIL Open Font License 1.1)
+- Piper text to speech (MIT), https://github.com/rhasspy/piper
+  Piper ships as a separate program and includes espeak-ng (GPL-3.0). espeak-ng source code:
+  https://github.com/espeak-ng/espeak-ng
+- Voice "Cori" (en_GB-cori-high), trained on public-domain LibriVox recordings - see models\tts\cori_MODEL_CARD.md
+- The wake word model was trained partly on Google Speech Commands (CC BY 4.0) and LibriSpeech (CC BY 4.0).
 
 THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.

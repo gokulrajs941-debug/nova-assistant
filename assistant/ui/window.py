@@ -66,6 +66,29 @@ class Api:
             u.current = uid
         return {"ok": True, "uid": uid, "name": u.data["people"][uid]["name"], "has_face": has_face}
 
+    def remove_person(self, uid):
+        """Settings -> People -> Remove: deletes that person's face template, PIN and settings (privacy policy)"""
+        u = self._app.users
+        if self._app.locked or u.current is None or uid not in u.data["people"]:
+            return {"ok": False, "msg": "Unlock Nova first."}
+        name = u.data["people"][uid]["name"]
+        me = uid == u.current
+        u.remove(uid)
+        try:
+            from assistant.face.guard import models
+            models()[1].templates.pop(uid, None)      # forget the loaded copy too
+        except Exception:
+            pass
+        msg = f"      (removed person: {uid})"
+        self._app.nova.log(msg) if self._app.nova else print(msg)
+        if me:
+            if u.needs_setup():
+                self._app.locked, u.current = False, None
+                self._app.js("showGate", {"show": "setup", "people": {}})
+            else:
+                self._app.lock()
+        return {"ok": True, "msg": f"{name} was removed from this PC.", "me": me}
+
     def update_my_face(self):
         """Settings -> Update my face: new pictures from this webcam, mixed into the old template"""
         u = self._app.users

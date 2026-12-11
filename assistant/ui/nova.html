@@ -249,7 +249,7 @@ body:not(.booted) .bottom{transform:translate(-50%,12px)}
   <h4>Help</h4>
   <div class="chips"><button id="helpBtn">Help &amp; support</button><button id="keysBtn">Keyboard shortcuts</button></div>
   <h4>People</h4>
-  <div class="chips"><button id="addPerson">Add a person</button><button id="updateFace">Update my face</button><button id="lockNow">Lock Nova</button></div>
+  <div class="chips"><button id="addPerson">Add a person</button><button id="updateFace">Update my face</button><button id="removePerson">Remove a person</button><button id="lockNow">Lock Nova</button></div>
   <p>Each person on this PC has their own face, PIN and colours. Faces and PINs stay on this PC.</p>
   <h4>Data</h4>
   <div class="chips"><button id="clearChat">Clear chat</button><button id="clearNotes">Forget my notes</button></div>
@@ -2563,6 +2563,21 @@ Object.assign(window.nova, {
   },
 });
 $('addPerson').addEventListener('click', () => { if (!desktop()) return toast('Adding people works in the desktop app.'); adding = true; setupName(); });
+$('removePerson').addEventListener('click', async () => {
+  if (!desktop()) return toast('This works in the desktop app.');
+  const g = await window.pywebview.api.gate();
+  const people = Object.entries(g.people || {});
+  gateView(`<h3>Remove a person</h3><p>Their face, PIN and settings are deleted from this PC. This can't be undone.</p>
+    ${people.map(([id, p]) => `<div class="row2"><button type="button" data-rm="${esc(id)}">Remove ${esc(p.name)}${id === g.me ? ' (you)' : ''}</button></div>`).join('')}
+    <div class="row2"><button class="go" type="button" id="rmClose">Cancel</button></div><div class="msg"></div>`);
+  $('rmClose').onclick = closeGate;
+  gateCard.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Press again to remove'; return; }
+    const r = await window.pywebview.api.remove_person(b.dataset.rm);
+    if (!r.ok) return gateMsg(r.msg);
+    if (!r.me) { closeGate(); toast(r.msg); }
+  });
+});
 let updatingFace = false;
 $('updateFace').addEventListener('click', async () => {
   if (!desktop()) return toast('This works in the desktop app.');
