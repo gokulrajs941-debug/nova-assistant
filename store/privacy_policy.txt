@@ -1,0 +1,31 @@
+Nova AI Assistant - Privacy Policy
+Last updated: 11 December 2026
+
+Summary
+Nova is a voice assistant that runs entirely on your Windows PC. It has no online account, and the developer runs no server that receives your voice, face, PIN or notes. Speech recognition, the wake word, face recognition, the voice and the AI brain all run on your own computer.
+Nova only uses the internet when you ask for something that needs it, such as the weather, the news or a web search. Those requests go straight from your PC to the service that answers them.
+
+What Nova uses and where it is kept
+Everything below is stored on your PC only and is never uploaded.
+- Microphone: to hear "Nova" and your commands. Short clips that falsely triggered the wake word may be kept on your PC to improve it.
+- Camera: for face unlock, the face check before risky tasks, and "who am I". Nova keeps a face template (a list of numbers) for each person, not photos.
+- PIN: a backup way to unlock. Only a salted, slow hash (PBKDF2-SHA256) is kept, never the PIN itself.
+- Your name, theme and settings: to greet you and remember your choices.
+- Notes, reminders and to-do list: kept because you asked Nova to keep them, until you delete them.
+- Usage history: a local log of commands and replies, used to learn your habits and suggest things.
+Email, WhatsApp and Telegram messages are only ever prepared as drafts. Nova never sends a message without you pressing send.
+
+What goes over the internet
+Only the words of your request go out, and only when the task needs the web. Your voice recording, face and PIN never leave the PC. Each service receives your request and your IP address, under its own privacy policy:
+weather (Open-Meteo), facts (Wikipedia), news (Google News), currency rates (Frankfurter), stock prices (Yahoo Finance), translation (Google Translate, MyMemory), word meanings (dictionaryapi.dev), recipes (TheMealDB), internet speed test (Cloudflare). Web search, YouTube, maps and music open in your own browser.
+Nova contains no advertising, analytics or tracking, and does not sell or share data with anyone.
+
+Your choices
+- Microphone and camera: turn either off in Windows Settings > Privacy & security. Without the camera, unlock with your PIN.
+- Remove a person: Settings > People > Remove a person deletes their face template, PIN and settings.
+- Delete everything: uninstalling Nova from the Microsoft Store deletes all of its data on this PC.
+- Stay offline: Nova keeps working without internet, except for the web tasks listed above.
+
+Children, changes and contact
+Nova is not directed at children under 13 and collects no data about anyone on a server. If this policy changes, the new version will be posted on this page with a new date.
+Questions: novasupport96@gmail.com

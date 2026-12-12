@@ -1,0 +1,72 @@
+=== Product name ===
+Nova AI Assistant
+
+=== Short description (Store search, max ~100 chars) ===
+A private voice assistant with face unlock that runs on your PC.
+
+=== Description ===
+Nova is a voice assistant for Windows that keeps your life on your own PC.
+
+Say "Nova" and ask it to open apps, set reminders and timers, control volume and brightness, check the weather, take notes, search the web, play music and over 800 other tasks. Type instead of talking whenever you like.
+
+Private by design
+- Speech recognition, the wake word, face recognition, the voice and the AI brain all run on your PC.
+- No account, no ads, no tracking. Your voice, face and PIN never leave your computer.
+- Messages are only drafted, never sent without you.
+
+Face unlock and more than one person
+- Unlock with your face (with a live blink or head-turn check) or a backup PIN.
+- Each person on the PC gets their own face, PIN and colours.
+
+A living hologram screen
+- An animated particle sphere that listens, thinks and reacts, with themes, moods, a focus timer and a stopwatch.
+
+Works offline. A natural offline voice is built in. An NVIDIA graphics card makes Nova faster and turns on its AI brain for open questions; without one, voice commands and tasks still work.
+
+=== What's new in this version ===
+First Store release.
+
+=== Features (one per line, up to 20) ===
+Wake word "Nova" with hands-free commands
+Over 800 PC tasks: apps, files, settings, media, reminders
+Face unlock with liveness check, plus backup PIN
+Several people on one PC, each with their own settings
+Runs on your PC - no account, no ads, no tracking
+Natural offline voice
+Animated hologram interface with themes and moods
+Focus timer, stopwatch and daily briefing
+Help & support built in
+
+=== Search terms (max 7) ===
+voice assistant
+AI assistant
+offline assistant
+face unlock
+speech recognition
+productivity
+private assistant
+
+=== Category ===
+Productivity
+
+=== Support contact ===
+novasupport96@gmail.com
+
+=== Restricted capability reason (runFullTrust) ===
+Nova is a desktop (Win32) app packaged as MSIX. It needs full trust to do what users ask by voice: open and close other apps, change volume and brightness, manage windows and files, and run its speech, face and AI models locally on the PC's CPU/GPU.
+
+=== System requirements to tick ===
+Minimum: Microphone, Camera (optional for face unlock), 16 GB RAM recommended, 12 GB free disk.
+Recommended: NVIDIA GPU with 6 GB+ VRAM.
+
+=== Submission options: why runFullTrust (paste in the restricted capabilities box) ===
+Nova AI Assistant is a desktop (Win32) application packaged as MSIX. It needs runFullTrust to carry out what the user asks by voice or text: open and close other apps, change volume and screen brightness, manage windows and files, set reminders, and run its speech recognition, face recognition and AI models locally on the PC's CPU and GPU. It does not install drivers or services, and does not send voice, face or PIN data off the device.
+
+=== Submission options: Notes for certification (paste in "Notes for certification") ===
+How to test Nova AI Assistant:
+1. On first start a "Welcome to Nova" box asks for a name and a 4-8 digit PIN (any values, e.g. name "Tester", PIN 1234). Face setup is optional - press "Skip, use the PIN only". Then pick a theme and press Finish.
+2. Type commands in the box at the bottom (no microphone needed), for example: "what time is it", "tell me a joke", "what's 12 times 7", "set a timer for 1 minute", "what's the weather in London".
+3. With a microphone, say "Nova", wait for the ring, then speak a command.
+4. To test the lock: Settings (gear icon) > Lock Nova, then unlock with the PIN.
+5. Help is under Settings > Help & support.
+No account or sign-in is needed. Speech, face and AI models run locally. An NVIDIA GPU is optional: without one, the AI brain for open questions is turned off but commands still work. First start may take 10-30 seconds while models load.
