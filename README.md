@@ -15,7 +15,7 @@ I built this to learn how a voice assistant works from end to end: collecting th
 - **Follows a conversation.** Ask "what's the weather in London", then just "and tomorrow?".
 - **Unlocks with your face.** It asks for a blink or a head turn, so holding up a photo isn't enough. There's a PIN as backup.
 - **Answers open questions** with a local language model, if the PC has an NVIDIA card.
-- **Learns from corrections.** Say "no, I meant..." and Nova saves the fix. A retrained model only replaces the old one if it scores at least as well.
+- **Learns from corrections.** Say "no, I meant..." and Nova saves the fix. After retraining, it goes back to the old model if the new one is clearly worse.
 - **Asks before risky things.** Shutting down needs a yes, and messages are only drafted, never sent.
 
 | Thinking | Listening, with the task list open |
@@ -25,7 +25,7 @@ I built this to learn how a voice assistant works from end to end: collecting th
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     mic([Mic]) --> wake[Wake word CNN]
     wake --> check[Whisper check]
     check --> vad[Silero VAD]
