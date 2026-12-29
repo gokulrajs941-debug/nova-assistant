@@ -24,7 +24,11 @@ A living hologram screen
 Works offline. A natural offline voice is built in. An NVIDIA graphics card makes Nova faster and turns on its AI brain for open questions; without one, voice commands and tasks still work.
 
 === What's new in this version ===
-First Store release.
+- Talk back and forth: after Nova answers, just keep talking for a few seconds without saying "Nova" again.
+- Nova remembers what you just said, so "and tomorrow?", "a bit louder" or "close it" work.
+- PC health check: ask "how's my laptop?" for CPU, memory, battery, temperature, drives and graphics card.
+- Gentle warnings when the processor is maxed out or the graphics card runs hot.
+- Optional wellness reminders: water, breaks, eye rest and bedtime (off until you turn them on).
 
 === Features (one per line, up to 20) ===
 Wake word "Nova" with hands-free commands

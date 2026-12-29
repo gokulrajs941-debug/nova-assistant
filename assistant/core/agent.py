@@ -5,7 +5,8 @@ Four things, all on this PC, nothing sent anywhere:
               "get my pc ready for study" asks the brain for a short plan, reads it out, and waits for a yes.
 2. checking - after each step I look at the reply. A task that says "VS Code isn't open" gets its app
               opened and is tried once more; a crash is tried once more; risky steps are never run in a plan.
-3. notices  - a background check every minute: low battery, disk almost full, memory full for a while.
+3. notices  - a background check every minute: low battery, disk almost full, memory full for a while,
+              processor maxed out for 5 minutes, graphics card too hot (14 Dec).
               Each one is said once, not every minute.
 4. habits   - every command I give is noted with the time (data/user/habits.jsonl). If I did the same
               thing around this time on 3+ different days in the last 2 weeks, Nova offers it.
@@ -258,12 +259,15 @@ class Notices:
         self.every = every
         self.said = {}                 # what -> level / date last said
         self.ram_high = 0
+        self.cpu_high = 0              # minutes in a row the processor was maxed out
+        self.gpu_hot = 0
+        self.ticks = 0
         self.stop_flag = threading.Event()
 
     def on(self):
         return load("settings", {}).get("notices", True)
 
-    def check(self, battery=None, disk=None, ram=None):
+    def check(self, battery=None, disk=None, ram=None, cpu=None, gpu_temp=None):
         """-> list of things to say. The arguments are only for testing (fake readings)"""
         import psutil
         out = []
@@ -285,7 +289,41 @@ class Notices:
         if self.ram_high == 3 and self.said.get("ram") != datetime.now().date():
             self.said["ram"] = datetime.now().date()
             out.append(f"Memory has been {r:.0f} percent full for a few minutes. {self.biggest_app()}")
+        out += self.check_heat(b, cpu, gpu_temp)
         return out
+
+    def check_heat(self, battery, cpu=None, gpu_temp=None):
+        """PC health (14 Dec): processor stuck near 100%, graphics card running hot. Once a day each"""
+        import psutil
+        from assistant.plugins.pc_health import LIMITS, read_gpu
+        out = []
+        today = datetime.now().date()
+        c = cpu if cpu is not None else psutil.cpu_percent(interval=None)
+        self.cpu_high = self.cpu_high + 1 if c >= LIMITS["cpu"] else 0
+        if self.cpu_high == 5 and self.said.get("cpu") != today:
+            self.said["cpu"] = today
+            out.append(f"The processor has been flat out for 5 minutes. {self.top_cpu_app()}")
+        # nvidia-smi wakes a sleeping laptop GPU, so on battery I only look every 5 minutes
+        self.ticks += 1
+        plugged = battery is None or battery.power_plugged
+        if gpu_temp is None and (plugged or self.ticks % 5 == 0):
+            g = read_gpu()
+            gpu_temp = g["temp"] if g else None
+        if gpu_temp is not None:
+            self.gpu_hot = self.gpu_hot + 1 if gpu_temp >= LIMITS["gpu_temp"] else 0
+            if self.gpu_hot == 3 and self.said.get("gpu") != today:
+                self.said["gpu"] = today
+                out.append(f"The graphics card is running hot, {gpu_temp} degrees. Keep the vents clear, "
+                           "or close the game for a bit.")
+        return out
+
+    def top_cpu_app(self):
+        import psutil
+        from assistant.plugins.pc_info import top_cpu_app
+        try:
+            return top_cpu_app("")          # "chrome.exe is using the most, 40 percent."
+        except (ValueError, psutil.Error):
+            return ""
 
     def biggest_app(self):
         import psutil
@@ -296,8 +334,18 @@ class Notices:
             return ""
 
     def loop(self):
+        from assistant.plugins.wellness import Wellness
+        from assistant.plugins.screen import FOCUS_TEXT
+        wellness = Wellness()
         while not self.stop_flag.wait(self.every):
             try:
+                # wellness has its own on / off ("turn on wellness reminders"), so it runs even with notices off
+                focus = any(r.get("text") == FOCUS_TEXT for r in load("reminders", []))
+                for msg, loud in wellness.tick(focus=focus):
+                    if loud:
+                        self.nova.notice(msg)
+                    else:
+                        self.nova.notify("Nova", msg)       # eye rest: just a toast
                 if not self.on():
                     continue
                 for msg in self.check():

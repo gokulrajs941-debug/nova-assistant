@@ -190,6 +190,35 @@ def news(text, slots):
     return "Here are the top headlines. " + ". ".join(titles) + "."
 
 
+# ---------------------------------------------------------------- look up (for the brain)
+
+def look_up(query, n=4):
+    """a few short lines from the web about `query`, so the brain can answer things it doesn't know
+    (anything recent, prices, who won what...). Free, no keys: Wikipedia + Google News headlines.
+    Returns "" when nothing came back - the brain then says it isn't sure instead of guessing."""
+    notes = []
+    try:      # wikipedia - facts, people, places, how things work
+        hits = get("https://en.wikipedia.org/w/api.php", action="query", list="search", srsearch=query,
+                   srlimit=2, format="json").json()["query"]["search"]
+        for h in hits:
+            page = get("https://en.wikipedia.org/api/rest_v1/page/summary/" + quote(h["title"].replace(" ", "_"))).json()
+            if page.get("extract"):
+                notes.append(f"{h['title']}: {first_sentences(page['extract'], 3)}")
+    except (requests.RequestException, KeyError, ValueError):
+        pass
+    try:      # news - anything from the last few days
+        region = config.NEWS_REGION
+        rss = get(f"https://news.google.com/rss/search?q={quote_plus(query)}&hl=en-{region}&gl={region}&ceid={region}:en").text
+        for item in list(ET.fromstring(rss).iter("item"))[:n]:
+            title = re.sub(r"\s+-\s+[^-]+$", "", item.findtext("title") or "")
+            when = (item.findtext("pubDate") or "")[5:16]       # "18 Dec 2026"
+            if title:
+                notes.append(f"News ({when}): {title}")
+    except (requests.RequestException, ET.ParseError):
+        pass
+    return "\n".join(notes[:n + 2])
+
+
 CURRENCIES = {"pound": "GBP", "pounds": "GBP", "quid": "GBP", "dollar": "USD", "dollars": "USD",
               "euro": "EUR", "euros": "EUR", "rupee": "INR", "rupees": "INR", "yen": "JPY",
               "dirham": "AED", "dirhams": "AED", "yuan": "CNY", "franc": "CHF", "francs": "CHF",

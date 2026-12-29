@@ -21,7 +21,7 @@ def notices_off(text):
       group="nova")
 def notices_on(text):
     set_notices(True)
-    return "Notices are on. I'll tell you about low battery, a full disk or full memory."
+    return "Notices are on. I'll tell you about low battery, a full disk, full memory, a maxed out processor or a hot graphics card."
 
 
 @task("my_habits", "what are my habits", "what do i usually do", "what have you learned about me", group="nova", safe=True)

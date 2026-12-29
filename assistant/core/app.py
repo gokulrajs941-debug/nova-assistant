@@ -14,6 +14,8 @@ Things around the edges:
 - the wake word is ignored while Nova is talking, so it doesn't wake itself up
 - if face lock is on, risky tasks need my face (blink + turn) first
 - on_event(kind, data) is for the hologram UI later: state / heard / reply
+- follow-ups (17 Dec): after a reply Nova keeps listening a few seconds without "Nova", and
+  "and tomorrow?" / "turn it up" / "close it" are filled in from the last turn (core/context.py)
 """
 import re
 import time
@@ -108,6 +110,12 @@ class Nova:
         from assistant.nlu.brain import Brain
         self.brain = Brain(log=self.log) if getattr(config, "USE_BRAIN", False) else None   # loads on first use
         self.history = []             # (heard, intent, reply) - handy for testing
+        from assistant.core.context import Context
+        self.context = Context(risky=risky_intent)     # the last few turns, for "and tomorrow?" / "close it"
+        self.turn_slots = {}          # slots of the turn being handled, so the context gets them too
+        self.follow_up = False        # listening after a reply, no wake word said
+        self.follow_ups = 0           # how many in a row, so it doesn't go on forever
+        self.noisy = False            # TV / music on - no follow-up listening then
         self.pending_at = 0           # when I asked "are you sure?" - an old question doesn't eat a new command
         from assistant.core.agent import Agent
         self.agent = Agent(self)      # plans, checking my own work, notices, habits
@@ -156,7 +164,18 @@ class Nova:
 
     def think(self, text):
         """text in -> reply out, nothing spoken (the UI's typed commands use this directly)"""
+        before = self.history[-1] if self.history else None
+        reply = self._think(text)
+        turn = self.history[-1] if self.history else None
+        # (a nested think() after a dropped yes / no may have added this turn already)
+        if turn is not None and turn is not before and turn is not getattr(self, "_remembered", None):
+            self._remembered = turn
+            self.context.add(turn[0], turn[1], self.turn_slots, turn[2])
+        return reply
+
+    def _think(self, text):
         text = self.strip(text.strip())
+        self.turn_slots = {}
         if not text:
             return None
         self.log(f"You:  {text}")
@@ -175,6 +194,7 @@ class Nova:
                 self.log(f"      (not a yes or no - dropping the {intent} question, new command)")
                 return self.think(text)            # "clean temp files" after "are you sure?" is a new command
             if YES.search(low) and not NO.search(low):
+                self.turn_slots = slots if intent != "agent:open_then" else slots["slots"]
                 if intent == "agent:open_then":    # "VS Code isn't open - shall I open it?" -> yes
                     reply, _ = self.agent.check(slots["intent"], old_text, slots["slots"], slots["reply"])
                 else:
@@ -195,13 +215,19 @@ class Nova:
             self.asking = None
             if self.nlu(text)[0] in ("unknown", intent):
                 self.log(f"      (answer to the question, so: {old} {text})")
-                return self.think(f"{old} {text}")
+                return self._think(f"{old} {text}")
+
+        full = self.context.resolve(text)        # "and tomorrow?" -> "what's the weather in london tomorrow"
+        if full:
+            self.log(f"      (follow-up: {text!r} -> {full!r})")
+            text = full
 
         fix = self.learn.correction(text)
         if fix and self.last_heard:          # "no, I meant open chrome"
             intent, conf = self.nlu(fix)
             if intent != "unknown":
                 slots = self.slots(fix, intent)
+                self.turn_slots = slots
                 self.learn.save_fix(self.last_heard, intent, slots)
                 self.log(f"      fix: {self.last_heard!r} should have been {intent}")
                 self.last_heard = None
@@ -235,6 +261,7 @@ class Nova:
         if FACE_REGISTER.search(text):     # the intent model mixes "register my face" up with who_am_i (11 Dec)
             intent, conf = "register_face", 1.0
         slots = self.slots(text, intent) if intent != "unknown" and not intent.startswith("p:") else {}
+        self.turn_slots = slots
         self.log(f"      -> {intent} ({conf:.2f}) {slots}")
         self.last_heard = text
         if intent == "unknown":
@@ -342,7 +369,8 @@ class Nova:
         # the 5 closest plugin tasks go in the prompt, so the brain can pick one of them too
         from assistant.plugins import TASKS
         options = "\n".join(TASKS[n].says[0] for n, _ in self.get_finder().top(text, 5))
-        kind, out = self.brain.ask(text, options)
+        kind, out = self.brain.ask(text, options, recent=self.context.recent(),
+                                    on_think=self.say)     # "hmm, let me check" before a slow answer
         if kind is None:
             if not getattr(self, "told_no_room", False):     # say it once, not every time
                 self.told_no_room = True
@@ -408,6 +436,7 @@ class Nova:
             if n < quiet_until:
                 continue
 
+            self.noisy = noisy
             if state == "wake":
                 if noisy and n - misses[-1] > 60 * SR:
                     noisy = False
@@ -440,29 +469,78 @@ class Nova:
                         if clip is not None:
                             state = self.command(clip)
                     pending = None
-                if state == "confirm":
+                if state in ("confirm", "followup"):
                     feeder, state, cmd_start = new_feeder(), "command", n
 
             elif state == "command":
                 clip = feeder.push(x)
                 if clip is not None:
                     state = self.command(clip)
-                    if state == "confirm":                 # listen for the yes / no right away
+                    if state in ("confirm", "followup"):   # listen for the yes / no / next thing right away
                         feeder, state, cmd_start = new_feeder(), "command", n
-                elif n - cmd_start > 6 * SR and not feeder.vad.speaking:
-                    self.log("      (no command heard)")
+                elif n - cmd_start > self.wait_for() * SR and not feeder.vad.speaking:
+                    self.log("      (follow-up window closed)" if self.follow_up else "      (no command heard)")
+                    self.follow_up = False
+                    self.follow_ups = 0
                     self.on_event("state", "idle")
                     state = "wake"
         return self.history
+
+    def wait_for(self):
+        """seconds to wait for speech: normal after "Nova", shorter in a follow-up window"""
+        return getattr(config, "FOLLOW_UP_SECONDS", 5) if self.follow_up else 6
+
+    def after_reply(self):
+        """what the loop does after I answered: wait for a yes / no, keep listening, or go back to the wake word"""
+        if self.pending:
+            self.follow_up = False
+            return "confirm"
+        if (getattr(config, "FOLLOW_UP", True) and not self.noisy and not getattr(self, "locked", False)
+                and self.follow_ups < getattr(config, "FOLLOW_UP_MAX", 4)):
+            self.follow_up = True
+            self.follow_ups += 1
+            self.log(f"      (listening for a follow-up, {self.wait_for()} s)")
+            self.on_event("state", "listening")
+            return "followup"
+        self.follow_up = False
+        self.follow_ups = 0
+        self.on_event("state", "idle")
+        return "wake"
+
+    def for_me(self, text):
+        """in a follow-up window nobody said "Nova", so the TV or someone else talking could get in here.
+        Only take it when it clearly follows on, or it's a clear command"""
+        text = self.strip(text.strip())
+        if len(text.split()) == 0:
+            return False
+        if self.pending or self.asking or self.agent.plan_waiting or self.context.resolve(text):
+            return True
+        intent, conf = self.route(text)
+        last = self.context.turns[-1] if self.context.turns else None
+        if intent in ("unknown", "chat"):
+            # still talking with the brain ("why?", "tell me more") - only if the last turn was a chat too
+            return bool(last) and last["intent"] in ("chat", "unknown") and len(text.split()) >= 2
+        if risky_intent(intent) or intent in getattr(config, "FOLLOW_UP_NEEDS_WAKE", ()):
+            return False                    # shut down, lock, typing... need the wake word, always
+        return conf >= getattr(config, "FOLLOW_UP_MIN_CONF", 0.75)
 
     def command(self, clip):
         self.on_event("state", "thinking")
         text = self.asr(clip)
         self.log(f"      whisper {self.asr.last_time:.2f} s")
+        if self.follow_up:
+            self.follow_up = False
+            said_nova = not self.strip(text) or ONLY_NOVA.match(text)     # "Nova" again -> same as waking me up
+            if not said_nova and (looks_like_loop(text) or not self.for_me(text)):
+                self.log(f"      (follow-up: heard {text[:40]!r}, doesn't look like it's for me - ignored)")
+                self.follow_ups = 0
+                self.on_event("state", "idle")
+                return "wake"
         rest = self.strip(text)
         # one odd word that isn't a command ("nouveau", "Noro") is a mis-heard Nova too
         waiting = self.pending or self.agent.plan_waiting or self.asking     # a lone "Yes." IS the answer then (11 Dec)
-        lone_word = len(rest.split()) == 1 and self.nlu(rest)[0] == "unknown" and not waiting
+        lone_word = (len(rest.split()) == 1 and self.nlu(rest)[0] == "unknown" and not waiting
+                     and not self.context.resolve(rest))           # "louder" / "again" after a reply is fine
         if not rest or ONLY_NOVA.match(text) or lone_word:
             # just "Nova" again (I said it twice, or paused) - keep listening once more.
             # (Whisper sometimes hallucinates "NOVA, NOVA, NOVA..." on noise, same thing)
@@ -480,8 +558,9 @@ class Nova:
             self.on_event("state", "idle")
             return "wake"
         self.handle_text(text)
-        # a yes / no is expected straight after "are you sure?", no need to say Nova again
-        return "confirm" if self.pending else "wake"
+        # a yes / no is expected straight after "are you sure?", and after any other reply I keep
+        # listening a few seconds, so "and tomorrow?" works without saying Nova again
+        return self.after_reply()
 
     def mic(self):
         import sounddevice as sd

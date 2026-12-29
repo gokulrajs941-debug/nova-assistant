@@ -1,5 +1,5 @@
 Nova AI Assistant - Privacy Policy
-Last updated: 11 December 2026
+Last updated: 18 December 2026
 
 Summary
 Nova is a voice assistant that runs entirely on your Windows PC. It has no online account, and the developer runs no server that receives your voice, face, PIN or notes. Speech recognition, the wake word, face recognition, the voice and the AI brain all run on your own computer.
@@ -8,11 +8,13 @@ Nova only uses the internet when you ask for something that needs it, such as th
 What Nova uses and where it is kept
 Everything below is stored on your PC only and is never uploaded.
 - Microphone: to hear "Nova" and your commands. Short clips that falsely triggered the wake word may be kept on your PC to improve it.
-- Camera: for face unlock, the face check before risky tasks, and "who am I". Nova keeps a face template (a list of numbers) for each person, not photos.
+- Camera: for face unlock, the face check before risky tasks, and "who am I". Nova keeps a face template (a list of numbers) for each person, not photos. If you turn on the optional posture check, Nova looks at one camera frame every few minutes and keeps only three numbers about your sitting position, never a picture.
 - PIN: a backup way to unlock. Only a salted, slow hash (PBKDF2-SHA256) is kept, never the PIN itself.
 - Your name, theme and settings: to greet you and remember your choices.
 - Notes, reminders and to-do list: kept because you asked Nova to keep them, until you delete them.
-- Usage history: a local log of commands and replies, used to learn your habits and suggest things.
+- Usage history: a local log of commands and replies, used to learn your habits and suggest things. The last few things you said are also kept in memory for two minutes so follow-ups like "and tomorrow?" work; they are not saved.
+- Wellness (optional, off by default): your water and mood entries, if you choose to log them.
+- PC health: Nova reads your processor, memory, battery, temperatures and drives on your PC. These readings are not stored or sent anywhere.
 Email, WhatsApp and Telegram messages are only ever prepared as drafts. Nova never sends a message without you pressing send.
 
 What goes over the internet
